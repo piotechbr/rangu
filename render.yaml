@@ -1,0 +1,34 @@
+# Blueprint do Render: portal e API/app, ambos em Docker, banco no Supabase.
+# Segredos (sync: false) são preenchidos no painel do Render, nunca no repositório.
+services:
+  - type: web
+    name: rangu-portal
+    runtime: docker
+    dockerfilePath: ./src/Rangu.Portal/Dockerfile
+    dockerContext: .
+    region: virginia
+    plan: starter
+    healthCheckPath: /saude
+    envVars:
+      - key: ConnectionStrings__Rangu
+        sync: false
+      - key: Rangu__EnderecoApp
+        sync: false
+      - key: Rangu__AdminEmail
+        sync: false
+      - key: Rangu__AdminSenha
+        sync: false
+
+  - type: web
+    name: rangu-app
+    runtime: docker
+    dockerfilePath: ./src/Rangu.Api/Dockerfile
+    dockerContext: .
+    region: virginia
+    plan: starter
+    healthCheckPath: /api/saude
+    envVars:
+      - key: ConnectionStrings__Rangu
+        sync: false
+      - key: Jwt__Chave
+        generateValue: true

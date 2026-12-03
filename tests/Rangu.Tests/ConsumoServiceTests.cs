@@ -19,7 +19,7 @@ public class PostgresFixture : IAsyncLifetime
     }
 
     public RanguDbContext NovoContexto() =>
-        new(new DbContextOptionsBuilder<RanguDbContext>().UseNpgsql(_pg.GetConnectionString()).Options);
+        new(new DbContextOptionsBuilder<RanguDbContext>().UseNpgsql(_pg.GetConnectionString(), RanguDbContext.OpcoesNpgsql).Options);
 
     public Task DisposeAsync() => _pg.DisposeAsync().AsTask();
 }

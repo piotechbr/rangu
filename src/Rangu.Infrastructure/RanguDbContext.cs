@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 using Rangu.Domain;
 
 namespace Rangu.Infrastructure;
@@ -15,8 +17,15 @@ public class Usuario : IdentityUser<Guid>
 }
 
 public class RanguDbContext(DbContextOptions<RanguDbContext> options)
-    : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>(options)
+    : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
+    /// <summary>Chaves que protegem os cookies de login; no banco porque o disco do Render é apagado a cada publicação.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    /// <summary>Opções do Npgsql: o histórico de migrações continua no "public", onde sempre esteve.</summary>
+    public static void OpcoesNpgsql(NpgsqlDbContextOptionsBuilder o) =>
+        o.MigrationsHistoryTable("__EFMigrationsHistory", "public");
+
     public DbSet<Empresa> Empresas => Set<Empresa>();
     public DbSet<Filial> Filiais => Set<Filial>();
     public DbSet<Colaborador> Colaboradores => Set<Colaborador>();
@@ -28,6 +37,9 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+
+        // Esquema próprio: o Supabase expõe o "public" pela API REST (chave anon); o "rangu" não.
+        b.HasDefaultSchema("rangu");
 
         b.Entity<Empresa>(e =>
         {

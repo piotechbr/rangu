@@ -17,10 +17,30 @@ namespace Rangu.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
+                .HasDefaultSchema("rangu")
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys", "rangu");
+                });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
                 {
@@ -46,7 +66,7 @@ namespace Rangu.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("RoleNameIndex");
 
-                    b.ToTable("AspNetRoles", (string)null);
+                    b.ToTable("AspNetRoles", "rangu");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -70,7 +90,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("RoleId");
 
-                    b.ToTable("AspNetRoleClaims", (string)null);
+                    b.ToTable("AspNetRoleClaims", "rangu");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
@@ -94,7 +114,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("AspNetUserClaims", (string)null);
+                    b.ToTable("AspNetUserClaims", "rangu");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
@@ -115,7 +135,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("AspNetUserLogins", (string)null);
+                    b.ToTable("AspNetUserLogins", "rangu");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<System.Guid>", b =>
@@ -130,7 +150,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("RoleId");
 
-                    b.ToTable("AspNetUserRoles", (string)null);
+                    b.ToTable("AspNetUserRoles", "rangu");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
@@ -149,7 +169,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasKey("UserId", "LoginProvider", "Name");
 
-                    b.ToTable("AspNetUserTokens", (string)null);
+                    b.ToTable("AspNetUserTokens", "rangu");
                 });
 
             modelBuilder.Entity("Rangu.Domain.Colaborador", b =>
@@ -229,7 +249,7 @@ namespace Rangu.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("\"Usuario\" IS NOT NULL");
 
-                    b.ToTable("Colaboradores");
+                    b.ToTable("Colaboradores", "rangu");
                 });
 
             modelBuilder.Entity("Rangu.Domain.Consumo", b =>
@@ -292,7 +312,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("EmpresaId", "RestauranteId", "Data");
 
-                    b.ToTable("Consumos");
+                    b.ToTable("Consumos", "rangu");
                 });
 
             modelBuilder.Entity("Rangu.Domain.Convenio", b =>
@@ -331,7 +351,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("EmpresaId", "RestauranteId");
 
-                    b.ToTable("Convenios");
+                    b.ToTable("Convenios", "rangu");
                 });
 
             modelBuilder.Entity("Rangu.Domain.Empresa", b =>
@@ -380,7 +400,7 @@ namespace Rangu.Infrastructure.Migrations
                     b.HasIndex("Codigo")
                         .IsUnique();
 
-                    b.ToTable("Empresas");
+                    b.ToTable("Empresas", "rangu");
                 });
 
             modelBuilder.Entity("Rangu.Domain.Fechamento", b =>
@@ -424,7 +444,7 @@ namespace Rangu.Infrastructure.Migrations
                     b.HasIndex("EmpresaId", "RestauranteId", "Competencia")
                         .IsUnique();
 
-                    b.ToTable("Fechamentos");
+                    b.ToTable("Fechamentos", "rangu");
                 });
 
             modelBuilder.Entity("Rangu.Domain.Filial", b =>
@@ -451,7 +471,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("EmpresaId");
 
-                    b.ToTable("Filiais");
+                    b.ToTable("Filiais", "rangu");
                 });
 
             modelBuilder.Entity("Rangu.Domain.Restaurante", b =>
@@ -484,7 +504,7 @@ namespace Rangu.Infrastructure.Migrations
                     b.HasIndex("Cnpj")
                         .IsUnique();
 
-                    b.ToTable("Restaurantes");
+                    b.ToTable("Restaurantes", "rangu");
                 });
 
             modelBuilder.Entity("Rangu.Infrastructure.Usuario", b =>
@@ -562,7 +582,7 @@ namespace Rangu.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
-                    b.ToTable("AspNetUsers", (string)null);
+                    b.ToTable("AspNetUsers", "rangu");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

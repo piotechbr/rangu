@@ -35,3 +35,14 @@ Nova migração: `dotnet ef migrations add <Nome> -p src/Rangu.Infrastructure -s
 - O QR code leva um código que muda a cada minuto (TOTP); o mesmo código de 6 dígitos + matrícula serve quando a câmera falha.
 - Fechamento mensal por empresa × restaurante: Aberto → Em revisão → Aprovado → Pago.
 - Exportação para a folha: quanto descontar de cada colaborador (nada, valor fixo ou percentual, conforme a empresa).
+
+## Publicação (Render + Supabase)
+
+- `render.yaml` cria dois serviços Docker: `rangu-portal` (src/Rangu.Portal/Dockerfile) e `rangu-app` (src/Rangu.Api/Dockerfile, API + PWA). O contexto do build é a raiz do repositório.
+- As tabelas ficam no esquema `rangu`, que a API REST do Supabase não expõe. Só o histórico de migrações fica em `public`, sem acesso para `anon`/`authenticated`.
+- O portal aplica as migrações ao subir. Se não houver administrador, cria o primeiro com `Rangu__AdminEmail` e `Rangu__AdminSenha`. Depois do primeiro acesso, troque a senha e apague `Rangu__AdminSenha` no Render.
+- As chaves do cookie de login ficam na tabela `DataProtectionKeys`, por isso ninguém é desconectado a cada publicação.
+- Variáveis de ambiente (nunca no repositório):
+  - `ConnectionStrings__Rangu` (nos dois serviços): `Host=...pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.<projeto>;Password=...;SSL Mode=Require`. Use o *session pooler*, na porta 5432.
+  - `Rangu__EnderecoApp` (portal): endereço público do app. Ele vai no QR dos cartões de ativação.
+  - `Jwt__Chave` (app): o Render gera sozinho.

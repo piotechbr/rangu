@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Rangu.Domain;
 using Rangu.Infrastructure;
@@ -14,6 +15,11 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddRanguInfrastructure(builder.Configuration);
+
+// Chaves no banco: sem isso, cada publicação no Render derrubaria o login de todos.
+builder.Services.AddDataProtection()
+    .PersistKeysToDbContext<RanguDbContext>()
+    .SetApplicationName("rangu");
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
@@ -49,6 +55,7 @@ if (app.Environment.IsDevelopment())
 }
 else
 {
+    await Inicializacao.PrepararAsync(app.Services, app.Configuration, app.Logger);
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
@@ -60,6 +67,8 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+app.MapGet("/saude", () => Results.Ok("ok"));
 
 app.MapPost("/sair", async (SignInManager<Usuario> s) =>
 {

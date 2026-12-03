@@ -12,7 +12,7 @@ public static class DependencyInjection
                       ?? throw new InvalidOperationException("ConnectionStrings:Rangu não configurada.");
 
         // Fábrica para as telas (Blazor Server: um contexto curto por operação) e contexto por requisição para a API/serviços.
-        services.AddDbContextFactory<RanguDbContext>(o => o.UseNpgsql(conexao));
+        services.AddDbContextFactory<RanguDbContext>(o => o.UseNpgsql(conexao, RanguDbContext.OpcoesNpgsql));
         services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<RanguDbContext>>().CreateDbContext());
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<ImportacaoColaboradores>();
