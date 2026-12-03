@@ -1,0 +1,70 @@
+@page "/empresa/folha"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Arquivo da folha – Rangu</PageTitle>
+
+<div class="titulo-pagina">
+    <h1>Arquivo da folha</h1>
+    <SeletorMes Competencia="competencia" CompetenciaChanged="MudarMesAsync" />
+</div>
+
+<p class="texto-apoio">Quanto descontar de cada colaborador no mês, conforme a regra da empresa (@regra). Refeições canceladas ou em contestação não entram.</p>
+
+@if (linhas.Count == 0)
+{
+    <p class="texto-apoio">Nenhuma refeição neste mês.</p>
+}
+else
+{
+    <div class="barra-acoes">
+        <button class="btn btn-primary btn-lg" @onclick="ExcelAsync">Baixar Excel</button>
+        <button class="btn btn-outline-primary btn-lg" @onclick="CsvAsync">Baixar CSV</button>
+    </div>
+    <table class="tabela">
+        <thead><tr><th>Matrícula</th><th>Nome</th><th>CPF</th><th>Setor</th><th class="num">Refeições</th><th class="num">A descontar</th></tr></thead>
+        <tbody>
+            @foreach (var l in linhas)
+            {
+                <tr><td>@l.Matricula</td><td>@l.Nome</td><td>@Regras.FormatarCpf(l.Cpf)</td><td>@l.Setor</td><td class="num">@l.Refeicoes</td><td class="num">@l.ValorDescontar.ToString("C")</td></tr>
+            }
+        </tbody>
+        <tfoot><tr><th colspan="4">Total</th><th class="num">@linhas.Sum(l => l.Refeicoes)</th><th class="num">@linhas.Sum(l => l.ValorDescontar).ToString("C")</th></tr></tfoot>
+    </table>
+}
+
+@code {
+    private DateOnly competencia = Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow));
+    private List<LinhaFolha> linhas = [];
+    private string empresaNome = "", regra = "";
+
+    protected override async Task CarregarAsync()
+    {
+        await using (var db = await Banco.CreateDbContextAsync())
+        {
+            var e = await db.Empresas.FirstAsync(x => x.Id == EmpresaId);
+            empresaNome = e.Nome;
+            regra = e.CobrancaColaborador switch
+            {
+                TipoCobrancaColaborador.ValorFixo => $"{e.ValorCobranca:C} por refeição",
+                TipoCobrancaColaborador.Percentual => $"{e.ValorCobranca:0.##}% do subsídio",
+                _ => "sem desconto",
+            };
+        }
+        await using var escopo = Escopos.CreateAsyncScope();
+        linhas = await escopo.ServiceProvider.GetRequiredService<FechamentoService>().ExportacaoFolhaAsync(EmpresaId, competencia);
+    }
+
+    private async Task MudarMesAsync(DateOnly c)
+    {
+        competencia = c;
+        await CarregarAsync();
+    }
+
+    private Task ExcelAsync() =>
+        BaixarAsync($"rangu-folha-{competencia:yyyy-MM}.xlsx", FechamentoService.ParaExcel(linhas, empresaNome, competencia));
+
+    private Task CsvAsync() =>
+        BaixarAsync($"rangu-folha-{competencia:yyyy-MM}.csv", System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(FechamentoService.ParaCsv(linhas))).ToArray());
+}

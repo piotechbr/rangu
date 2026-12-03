@@ -1,0 +1,176 @@
+@page "/admin/empresas/nova"
+@page "/admin/empresas/{Id:guid}"
+@attribute [Authorize(Policy = Politicas.Admin)]
+@inherits PaginaAdmin
+@using Microsoft.EntityFrameworkCore
+@using System.Text.RegularExpressions
+
+<PageTitle>@(Id is null ? "Nova empresa" : nome) – Rangu</PageTitle>
+
+<a class="voltar" href="admin">‹ Voltar para administração</a>
+<h1>@(Id is null ? "Nova empresa" : nome)</h1>
+
+@if (mensagem is not null)
+{
+    <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+}
+
+<form class="formulario" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+    <div class="campo largo">
+        <label class="form-label" for="nome">Razão social / nome *</label>
+        <input id="nome" class="form-control form-control-lg" @bind="nome" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="cnpj">CNPJ *</label>
+        <input id="cnpj" class="form-control form-control-lg" @bind="cnpj" inputmode="numeric" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="codigo">Código no app *</label>
+        <input id="codigo" class="form-control form-control-lg" @bind="codigo" autocapitalize="none" placeholder="ex.: metalurgica-silva" />
+        <small class="texto-apoio">O colaborador digita este código no app. Letras minúsculas, números e hífen.</small>
+    </div>
+    <div class="campo">
+        <label class="form-label" for="subsidio">Subsídio por refeição (R$) *</label>
+        <input id="subsidio" class="form-control form-control-lg" type="number" step="0.01" min="0" @bind="subsidio" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="login">Login do colaborador</label>
+        <select id="login" class="form-select form-select-lg" @bind="tipoLogin">
+            <option value="@TipoLoginColaborador.Matricula">Matrícula</option>
+            <option value="@TipoLoginColaborador.Cpf">CPF</option>
+            <option value="@TipoLoginColaborador.Usuario">Usuário</option>
+        </select>
+    </div>
+    <div class="campo">
+        <label class="form-check"><input type="checkbox" class="form-check-input" @bind="ativa" /> Empresa ativa</label>
+    </div>
+    <div class="acoes-form">
+        <button type="submit" class="btn btn-primary btn-lg">@(Id is null ? "Cadastrar empresa" : "Salvar")</button>
+    </div>
+</form>
+
+@if (Id is { } empresaId)
+{
+    <section class="bloco">
+        <h2>Convênios com restaurantes</h2>
+        @if (convenios.Count == 0)
+        {
+            <p class="texto-apoio">Nenhum convênio ainda.</p>
+        }
+        else
+        {
+            <table class="tabela">
+                <thead><tr><th>Restaurante</th><th>Presencial</th><th>Delivery</th><th>Quem paga a plataforma</th><th>Início</th><th>Situação</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var v in convenios)
+                    {
+                        <tr class="@(v.Ativo ? "" : "inativo")">
+                            <td>@v.Restaurante!.Nome</td>
+                            <td><input type="checkbox" class="form-check-input" checked="@v.Presencial" @onchange="e => AtualizarConvenioAsync(v.Id, c => c.Presencial = (bool)e.Value!)" aria-label="Presencial" /></td>
+                            <td><input type="checkbox" class="form-check-input" checked="@v.Delivery" @onchange="e => AtualizarConvenioAsync(v.Id, c => c.Delivery = (bool)e.Value!)" aria-label="Delivery" /></td>
+                            <td>
+                                <select class="form-select" value="@v.PagadorPlataforma" @onchange="e => AtualizarConvenioAsync(v.Id, c => c.PagadorPlataforma = Enum.Parse<PagadorPlataforma>((string)e.Value!))" aria-label="Quem paga a plataforma">
+                                    <option value="@PagadorPlataforma.Empresa">Empresa</option>
+                                    <option value="@PagadorPlataforma.Restaurante">Restaurante</option>
+                                </select>
+                            </td>
+                            <td>@v.Inicio.ToString("dd/MM/yyyy")</td>
+                            <td>@(v.Ativo ? "Ativo" : $"Encerrado{(v.Fim is { } f ? $" em {f:dd/MM/yyyy}" : "")}")</td>
+                            <td><button class="btn btn-link" @onclick="() => AtualizarConvenioAsync(v.Id, c => { c.Ativo = !c.Ativo; c.Fim = c.Ativo ? null : Regras.DataEmBrasilia(DateTimeOffset.UtcNow); })">@(v.Ativo ? "Encerrar" : "Reativar")</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @{ var disponiveis = restaurantes.Where(r => convenios.All(v => v.RestauranteId != r.Id)).ToList(); }
+        @if (disponiveis.Count > 0)
+        {
+            <form class="linha-form" @onsubmit="NovoConvenioAsync" @onsubmit:preventDefault>
+                <select class="form-select form-select-lg" @bind="novoRestaurante" aria-label="Restaurante">
+                    <option value="">Escolha o restaurante…</option>
+                    @foreach (var r in disponiveis)
+                    {
+                        <option value="@r.Id">@r.Nome</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-outline-primary btn-lg">Criar convênio</button>
+            </form>
+        }
+    </section>
+
+    <UsuariosPortal Perfil="PerfilUsuario.Empresa" EmpresaId="empresaId" Titulo="Usuários do RH" />
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private string nome = "", cnpj = "", codigo = "";
+    private decimal subsidio;
+    private TipoLoginColaborador tipoLogin = TipoLoginColaborador.Matricula;
+    private bool ativa = true, sucesso;
+    private string? mensagem;
+    private List<Convenio> convenios = [];
+    private List<Restaurante> restaurantes = [];
+    private Guid? novoRestaurante;
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        restaurantes = await db.Restaurantes.Where(r => r.Ativo).OrderBy(r => r.Nome).ToListAsync();
+        if (Id is not { } id) return;
+        var e = await db.Empresas.FirstOrDefaultAsync(x => x.Id == id);
+        if (e is null) { Nav.NavigateTo("admin"); return; }
+        (nome, cnpj, codigo, subsidio, tipoLogin, ativa) = (e.Nome, Regras.FormatarCnpj(e.Cnpj), e.Codigo, e.ValorSubsidio, e.TipoLogin, e.Ativa);
+        convenios = await db.Convenios.Include(v => v.Restaurante).Where(v => v.EmpresaId == id).OrderBy(v => v.Restaurante!.Nome).ToListAsync();
+    }
+
+    private async Task SalvarAsync()
+    {
+        var c = codigo.Trim().ToLowerInvariant();
+        var doc = Regras.SoDigitos(cnpj);
+        if (nome.Trim() == "") { Falhar("Informe o nome."); return; }
+        if (doc.Length != 14) { Falhar("O CNPJ precisa ter 14 dígitos."); return; }
+        if (!Regex.IsMatch(c, "^[a-z0-9]+(-[a-z0-9]+)*$") || c.Length > 40) { Falhar("Código inválido: use letras minúsculas, números e hífen (ex.: metalurgica-silva)."); return; }
+        if (subsidio <= 0) { Falhar("Informe o subsídio por refeição."); return; }
+
+        await using var db = await Banco.CreateDbContextAsync();
+        var outras = db.Empresas.Where(x => x.Id != (Id ?? Guid.Empty));
+        if (await outras.AnyAsync(x => x.Cnpj == doc)) { Falhar("Já existe uma empresa com este CNPJ."); return; }
+        if (await outras.AnyAsync(x => x.Codigo == c)) { Falhar("Este código já está em uso por outra empresa."); return; }
+
+        Empresa e;
+        if (Id is { } id) e = await db.Empresas.FirstAsync(x => x.Id == id);
+        else db.Empresas.Add(e = new Empresa { Nome = "", Cnpj = "", Codigo = "" });
+        (e.Nome, e.Cnpj, e.Codigo, e.ValorSubsidio, e.TipoLogin, e.Ativa) = (nome.Trim(), doc, c, subsidio, tipoLogin, ativa);
+        await db.SaveChangesAsync();
+
+        if (Id is null) { Nav.NavigateTo($"admin/empresas/{e.Id}"); return; }
+        sucesso = true;
+        mensagem = "Empresa salva.";
+    }
+
+    private async Task NovoConvenioAsync()
+    {
+        if (novoRestaurante is not { } r || Id is not { } id) return;
+        await using var db = await Banco.CreateDbContextAsync();
+        db.Convenios.Add(new Convenio { EmpresaId = id, RestauranteId = r, Inicio = Regras.DataEmBrasilia(DateTimeOffset.UtcNow) });
+        await db.SaveChangesAsync();
+        novoRestaurante = null;
+        await CarregarAsync();
+    }
+
+    private async Task AtualizarConvenioAsync(Guid convenioId, Action<Convenio> mudar)
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var v = await db.Convenios.FirstAsync(x => x.Id == convenioId && x.EmpresaId == Id);
+        mudar(v);
+        await db.SaveChangesAsync();
+        await CarregarAsync();
+    }
+
+    private void Falhar(string erro)
+    {
+        sucesso = false;
+        mensagem = erro;
+    }
+}

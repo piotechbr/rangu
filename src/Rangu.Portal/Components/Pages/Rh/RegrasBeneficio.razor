@@ -1,0 +1,168 @@
+@page "/empresa/regras"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Regras do benefício – Rangu</PageTitle>
+
+<h1>Regras do benefício</h1>
+
+@if (mensagem is not null)
+{
+    <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+}
+
+@if (empresa is not null)
+{
+    <form class="formulario" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+        <div class="campo">
+            <label class="form-label" for="subsidio">A empresa paga até (por refeição)</label>
+            <div class="input-group input-group-lg">
+                <span class="input-group-text">R$</span>
+                <input id="subsidio" class="form-control" type="number" step="0.01" min="0" @bind="subsidio" />
+            </div>
+            <small class="texto-apoio">Acima disso, o colaborador paga a diferença direto no restaurante.</small>
+        </div>
+
+        <div class="campo">
+            <label class="form-label" for="cobranca">Desconto do colaborador na folha</label>
+            <select id="cobranca" class="form-select form-select-lg" @bind="cobranca">
+                <option value="@TipoCobrancaColaborador.Nenhuma">Não desconta nada</option>
+                <option value="@TipoCobrancaColaborador.ValorFixo">Valor fixo por refeição</option>
+                <option value="@TipoCobrancaColaborador.Percentual">Percentual do subsídio</option>
+            </select>
+        </div>
+
+        @if (cobranca != TipoCobrancaColaborador.Nenhuma)
+        {
+            <div class="campo">
+                <label class="form-label" for="valorCobranca">@(cobranca == TipoCobrancaColaborador.ValorFixo ? "Valor descontado por refeição (R$)" : "Percentual descontado (%)")</label>
+                <input id="valorCobranca" class="form-control form-control-lg" type="number" step="0.01" min="0" @bind="valorCobranca" />
+                <small class="texto-apoio">Exemplo: com subsídio de @subsidio.ToString("C"), o colaborador terá descontado @Regras.CobrancaDoColaborador(new Empresa { Nome = "", Cnpj = "", Codigo = "", CobrancaColaborador = cobranca, ValorCobranca = valorCobranca }, subsidio).ToString("C") por refeição.</small>
+            </div>
+        }
+
+        <div class="campo">
+            <label class="form-label" for="login">Como o colaborador entra no app</label>
+            <select id="login" class="form-select form-select-lg" @bind="tipoLogin">
+                <option value="@TipoLoginColaborador.Matricula">Matrícula</option>
+                <option value="@TipoLoginColaborador.Cpf">CPF</option>
+                <option value="@TipoLoginColaborador.Usuario">Usuário (criado pelo RH)</option>
+            </select>
+            @if (tipoLogin != empresa.TipoLogin)
+            {
+                <small class="text-danger">Atenção: todos os colaboradores passarão a entrar pelo @AcessoColaboradorService.RotuloLogin(tipoLogin). @faltandoParaLogin</small>
+            }
+        </div>
+
+        <div class="campo">
+            <span class="form-label d-block">Código da empresa no app</span>
+            <strong class="codigo">@empresa.Codigo</strong>
+            <small class="texto-apoio d-block">Para mudar, fale com o suporte Rangu.</small>
+        </div>
+
+        <div class="acoes-form">
+            <button type="submit" class="btn btn-primary btn-lg">Salvar regras</button>
+        </div>
+        <p class="texto-apoio">As mudanças valem para as próximas refeições. As já registradas mantêm os valores do dia.</p>
+    </form>
+
+    <h2>Filiais</h2>
+    <ul class="lista-simples">
+        @foreach (var fl in filiais)
+        {
+            <li>
+                <span class="@(fl.Ativa ? "" : "riscado")">@fl.Nome</span>
+                <button class="btn btn-link" @onclick="() => AlternarFilialAsync(fl.Id)">@(fl.Ativa ? "Desativar" : "Reativar")</button>
+            </li>
+        }
+    </ul>
+    <form class="linha-form" @onsubmit="AdicionarFilialAsync" @onsubmit:preventDefault>
+        <input class="form-control form-control-lg" placeholder="Nome da nova filial" @bind="novaFilial" aria-label="Nome da nova filial" />
+        <button type="submit" class="btn btn-outline-primary btn-lg">Adicionar filial</button>
+    </form>
+}
+
+@code {
+    private Empresa? empresa;
+    private List<Filial> filiais = [];
+    private decimal subsidio, valorCobranca;
+    private TipoCobrancaColaborador cobranca;
+    private TipoLoginColaborador tipoLogin;
+    private string novaFilial = "";
+    private string? mensagem, faltandoParaLogin;
+    private bool sucesso;
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        empresa = await db.Empresas.AsNoTracking().FirstAsync(e => e.Id == EmpresaId);
+        filiais = await db.Filiais.Where(f => f.EmpresaId == EmpresaId).OrderBy(f => f.Nome).ToListAsync();
+        subsidio = empresa.ValorSubsidio;
+        cobranca = empresa.CobrancaColaborador;
+        valorCobranca = empresa.ValorCobranca;
+        tipoLogin = empresa.TipoLogin;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (subsidio <= 0) { Falhar("Informe o valor que a empresa paga por refeição."); return; }
+        if (cobranca == TipoCobrancaColaborador.Percentual && valorCobranca > 100) { Falhar("O percentual não pode passar de 100%."); return; }
+        if (cobranca != TipoCobrancaColaborador.Nenhuma && valorCobranca <= 0) { Falhar("Informe o valor do desconto."); return; }
+
+        await using var db = await Banco.CreateDbContextAsync();
+        if (tipoLogin != empresa!.TipoLogin)
+        {
+            var semDado = tipoLogin switch
+            {
+                TipoLoginColaborador.Cpf => await db.Colaboradores.CountAsync(c => c.EmpresaId == EmpresaId && c.Ativo && c.Cpf == null),
+                TipoLoginColaborador.Usuario => await db.Colaboradores.CountAsync(c => c.EmpresaId == EmpresaId && c.Ativo && c.Usuario == null),
+                _ => 0,
+            };
+            if (semDado > 0)
+            {
+                faltandoParaLogin = $"{semDado} colaborador(es) ativo(s) ainda sem {AcessoColaboradorService.RotuloLogin(tipoLogin)} cadastrado.";
+                Falhar($"Não dá para mudar o login ainda: {faltandoParaLogin} Complete o cadastro (ou importe a planilha) e tente de novo.");
+                return;
+            }
+        }
+
+        var e = await db.Empresas.FirstAsync(x => x.Id == EmpresaId);
+        e.ValorSubsidio = subsidio;
+        e.CobrancaColaborador = cobranca;
+        e.ValorCobranca = cobranca == TipoCobrancaColaborador.Nenhuma ? 0 : valorCobranca;
+        e.TipoLogin = tipoLogin;
+        await db.SaveChangesAsync();
+        empresa = e;
+        faltandoParaLogin = null;
+        sucesso = true;
+        mensagem = "Regras salvas.";
+    }
+
+    private async Task AdicionarFilialAsync()
+    {
+        var nome = novaFilial.Trim();
+        if (nome == "") return;
+        if (filiais.Any(f => f.Nome.Equals(nome, StringComparison.OrdinalIgnoreCase))) { Falhar("Já existe uma filial com este nome."); return; }
+        await using var db = await Banco.CreateDbContextAsync();
+        db.Filiais.Add(new Filial { EmpresaId = EmpresaId, Nome = nome });
+        await db.SaveChangesAsync();
+        novaFilial = "";
+        await CarregarAsync();
+    }
+
+    private async Task AlternarFilialAsync(Guid id)
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var f = await db.Filiais.FirstAsync(x => x.Id == id && x.EmpresaId == EmpresaId);
+        f.Ativa = !f.Ativa;
+        await db.SaveChangesAsync();
+        await CarregarAsync();
+    }
+
+    private void Falhar(string erro)
+    {
+        sucesso = false;
+        mensagem = erro;
+    }
+}

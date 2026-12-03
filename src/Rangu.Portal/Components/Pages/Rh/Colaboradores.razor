@@ -1,0 +1,94 @@
+@page "/empresa/colaboradores"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Colaboradores – Rangu</PageTitle>
+
+<div class="titulo-pagina">
+    <h1>Colaboradores</h1>
+    <div class="barra-acoes">
+        <a class="btn btn-primary btn-lg" href="empresa/colaboradores/novo">+ Novo colaborador</a>
+        <a class="btn btn-outline-primary btn-lg" href="empresa/importar">Importar planilha</a>
+        <a class="btn btn-outline-primary btn-lg" href="empresa/codigos">Imprimir códigos de ativação</a>
+    </div>
+</div>
+
+<div class="filtros">
+    <input class="form-control form-control-lg" placeholder="Buscar por nome, matrícula, CPF ou setor" @bind="busca" @bind:event="oninput" aria-label="Buscar" />
+    <select class="form-select form-select-lg" @bind="situacao" aria-label="Situação">
+        <option value="ativos">Ativos (@lista.Count(c => c.Ativo))</option>
+        <option value="aguardando">Aguardando ativação (@lista.Count(c => c.Ativo && c.Aguardando))</option>
+        <option value="desligados">Desligados (@lista.Count(c => !c.Ativo))</option>
+        <option value="todos">Todos (@lista.Count)</option>
+    </select>
+</div>
+
+@if (Filtrados.Count == 0)
+{
+    <p class="texto-apoio">Nenhum colaborador encontrado.</p>
+}
+else
+{
+    <table class="tabela clicavel">
+        <thead><tr><th>Nome</th><th>Matrícula</th><th>Setor</th><th>Filial</th><th>Situação</th></tr></thead>
+        <tbody>
+            @foreach (var c in Filtrados.Take(500))
+            {
+                <tr @onclick='() => Nav.NavigateTo($"empresa/colaboradores/{c.Id}")'>
+                    <td><a href="empresa/colaboradores/@c.Id">@c.Nome</a></td>
+                    <td>@c.Matricula</td>
+                    <td>@c.Setor</td>
+                    <td>@c.Filial</td>
+                    <td>
+                        @if (!c.Ativo) { <span class="etiqueta cinza">Desligado</span> }
+                        else if (c.Aguardando) { <span class="etiqueta amarela">Aguardando ativação</span> }
+                        else { <span class="etiqueta verde">Ativo</span> }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (Filtrados.Count > 500)
+    {
+        <p class="texto-apoio">Mostrando 500 de @Filtrados.Count. Use a busca para encontrar os demais.</p>
+    }
+}
+
+@code {
+    private record Linha(Guid Id, string Nome, string Matricula, string? Cpf, string? Setor, string? Filial, bool Ativo, bool Aguardando);
+
+    private List<Linha> lista = [];
+    private string busca = "", situacao = "ativos";
+
+    private List<Linha> Filtrados
+    {
+        get
+        {
+            var b = busca.Trim();
+            var digitos = Regras.SoDigitos(b);
+            return lista.Where(c => situacao switch
+                {
+                    "ativos" => c.Ativo,
+                    "aguardando" => c.Ativo && c.Aguardando,
+                    "desligados" => !c.Ativo,
+                    _ => true,
+                })
+                .Where(c => b == ""
+                    || c.Nome.Contains(b, StringComparison.OrdinalIgnoreCase)
+                    || c.Matricula.Contains(b, StringComparison.OrdinalIgnoreCase)
+                    || (c.Setor?.Contains(b, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (digitos.Length >= 3 && (c.Cpf?.Contains(digitos) ?? false)))
+                .ToList();
+        }
+    }
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        lista = await db.Colaboradores.Where(c => c.EmpresaId == EmpresaId)
+            .OrderBy(c => c.Nome)
+            .Select(c => new Linha(c.Id, c.Nome, c.Matricula, c.Cpf, c.Setor, c.Filial == null ? null : c.Filial.Nome, c.Ativo, c.CodigoAtivacao != null))
+            .ToListAsync();
+    }
+}

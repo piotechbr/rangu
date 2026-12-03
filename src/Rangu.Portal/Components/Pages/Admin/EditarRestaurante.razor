@@ -1,0 +1,108 @@
+@page "/admin/restaurantes/novo"
+@page "/admin/restaurantes/{Id:guid}"
+@attribute [Authorize(Policy = Politicas.Admin)]
+@inherits PaginaAdmin
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@(Id is null ? "Novo restaurante" : nome) – Rangu</PageTitle>
+
+<a class="voltar" href="admin">‹ Voltar para administração</a>
+<h1>@(Id is null ? "Novo restaurante" : nome)</h1>
+
+@if (mensagem is not null)
+{
+    <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+}
+
+<form class="formulario" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+    <div class="campo largo">
+        <label class="form-label" for="nome">Nome *</label>
+        <input id="nome" class="form-control form-control-lg" @bind="nome" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="cnpj">CNPJ *</label>
+        <input id="cnpj" class="form-control form-control-lg" @bind="cnpj" inputmode="numeric" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="telefone">Telefone</label>
+        <input id="telefone" class="form-control form-control-lg" @bind="telefone" inputmode="tel" />
+    </div>
+    <div class="campo largo">
+        <label class="form-label" for="endereco">Endereço</label>
+        <input id="endereco" class="form-control form-control-lg" @bind="endereco" />
+    </div>
+    <div class="campo">
+        <label class="form-check"><input type="checkbox" class="form-check-input" @bind="ativo" /> Restaurante ativo</label>
+    </div>
+    <div class="acoes-form">
+        <button type="submit" class="btn btn-primary btn-lg">@(Id is null ? "Cadastrar restaurante" : "Salvar")</button>
+    </div>
+</form>
+
+@if (Id is { } restauranteId)
+{
+    <section class="bloco">
+        <h2>Empresas conveniadas</h2>
+        @if (empresas.Count == 0)
+        {
+            <p class="texto-apoio">Nenhuma. Os convênios são criados na tela de cada empresa.</p>
+        }
+        else
+        {
+            <ul class="lista-simples">
+                @foreach (var (empresaId, nomeEmpresa, conv) in empresas)
+                {
+                    <li><a href="admin/empresas/@empresaId">@nomeEmpresa</a> <span class="texto-apoio">@(conv.Ativo ? "ativo" : "encerrado")</span></li>
+                }
+            </ul>
+        }
+    </section>
+
+    <UsuariosPortal Perfil="PerfilUsuario.Restaurante" RestauranteId="restauranteId" Titulo="Usuários do caixa" />
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private string nome = "", cnpj = "";
+    private string? telefone, endereco, mensagem;
+    private bool ativo = true, sucesso;
+    private List<(Guid, string, Convenio)> empresas = [];
+
+    protected override async Task CarregarAsync()
+    {
+        if (Id is not { } id) return;
+        await using var db = await Banco.CreateDbContextAsync();
+        var r = await db.Restaurantes.FirstOrDefaultAsync(x => x.Id == id);
+        if (r is null) { Nav.NavigateTo("admin"); return; }
+        (nome, cnpj, telefone, endereco, ativo) = (r.Nome, Regras.FormatarCnpj(r.Cnpj), r.Telefone, r.Endereco, r.Ativo);
+        empresas = (await db.Convenios.Include(v => v.Empresa).Where(v => v.RestauranteId == id).ToListAsync())
+            .OrderBy(v => v.Empresa!.Nome).Select(v => (v.EmpresaId, v.Empresa!.Nome, v)).ToList();
+    }
+
+    private async Task SalvarAsync()
+    {
+        var doc = Regras.SoDigitos(cnpj);
+        if (nome.Trim() == "") { Falhar("Informe o nome."); return; }
+        if (doc.Length != 14) { Falhar("O CNPJ precisa ter 14 dígitos."); return; }
+
+        await using var db = await Banco.CreateDbContextAsync();
+        if (await db.Restaurantes.AnyAsync(x => x.Id != (Id ?? Guid.Empty) && x.Cnpj == doc)) { Falhar("Já existe um restaurante com este CNPJ."); return; }
+
+        Restaurante r;
+        if (Id is { } id) r = await db.Restaurantes.FirstAsync(x => x.Id == id);
+        else db.Restaurantes.Add(r = new Restaurante { Nome = "", Cnpj = "" });
+        (r.Nome, r.Cnpj, r.Telefone, r.Endereco, r.Ativo) = (nome.Trim(), doc, telefone?.Trim(), endereco?.Trim(), ativo);
+        await db.SaveChangesAsync();
+
+        if (Id is null) { Nav.NavigateTo($"admin/restaurantes/{r.Id}"); return; }
+        sucesso = true;
+        mensagem = "Restaurante salvo.";
+    }
+
+    private void Falhar(string erro)
+    {
+        sucesso = false;
+        mensagem = erro;
+    }
+}

@@ -34,7 +34,15 @@
 @code {
     [SupplyParameterFromForm] private Formulario? Dados { get; set; }
 
-    protected override void OnInitialized() => Dados ??= new();
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Dados ??= new();
+        // Já conectado: vai para a própria página. Para trocar de conta, use "Sair".
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
+            Nav.NavigateTo(Nav.BaseUri);
+    }
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
     private string? erro;
 

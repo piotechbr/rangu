@@ -1,6 +1,6 @@
 @inherits LayoutComponentBase
 
-<header class="topo">
+<header class="topo nao-imprimir">
     <a class="marca" href="">Rangu</a>
     <AuthorizeView>
         <Authorized>
@@ -12,9 +12,12 @@
                         break;
                     case PerfilUsuario.Empresa:
                         <NavLink href="empresa" Match="NavLinkMatch.All">Início</NavLink>
+                        <NavLink href="empresa/colaboradores">Colaboradores</NavLink>
+                        <NavLink href="empresa/folha">Folha</NavLink>
+                        <NavLink href="empresa/regras">Regras</NavLink>
                         break;
                     case PerfilUsuario.AdminPlataforma:
-                        <NavLink href="admin" Match="NavLinkMatch.All">Início</NavLink>
+                        <NavLink href="admin" Match="NavLinkMatch.All">Empresas e restaurantes</NavLink>
                         break;
                 }
             </nav>

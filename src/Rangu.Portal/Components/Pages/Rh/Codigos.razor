@@ -1,0 +1,77 @@
+@page "/empresa/codigos"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@inject IConfiguration Config
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Códigos de ativação – Rangu</PageTitle>
+
+<div class="nao-imprimir">
+    <a class="voltar" href="empresa/colaboradores">‹ Voltar para colaboradores</a>
+    <h1>Códigos de ativação</h1>
+    <p class="texto-apoio">Um cartão para cada colaborador que ainda não ativou o app. Recorte e entregue. Depois que a pessoa cria a senha, o código deixa de valer e o cartão some desta lista.</p>
+    <div class="filtros">
+        <select class="form-select form-select-lg" @bind="setor" aria-label="Setor">
+            <option value="">Todos os setores (@cartoes.Count)</option>
+            @foreach (var s in cartoes.Select(c => c.Setor ?? "Sem setor").Distinct().Order())
+            {
+                <option value="@s">@s (@cartoes.Count(c => (c.Setor ?? "Sem setor") == s))</option>
+            }
+        </select>
+        <button class="btn btn-primary btn-lg" @onclick='() => JS.InvokeVoidAsync("rangu.imprimir")' disabled="@(Filtrados.Count == 0)">Imprimir</button>
+    </div>
+</div>
+
+@if (carregado && Filtrados.Count == 0)
+{
+    <p class="texto-apoio">Todos os colaboradores ativos já ativaram o app.</p>
+}
+
+<div class="cartoes-ativacao">
+    @foreach (var c in Filtrados)
+    {
+        <article class="cartao-ativacao">
+            <div class="cabeca"><strong>Rangu</strong><span>@empresaNome</span></div>
+            <div class="corpo">
+                <div class="qr">@((MarkupString)qrApp)</div>
+                <div>
+                    <div class="nome">@c.Nome</div>
+                    <div class="texto-apoio">Matrícula @c.Matricula@(c.Setor is null ? "" : $" · {c.Setor}")</div>
+                    <ol>
+                        <li>Aponte a câmera do celular para o QR code ou acesse <strong>@enderecoApp</strong></li>
+                        <li>Toque em <strong>Primeiro acesso</strong></li>
+                        <li>Digite sua @rotuloLogin.ToLower() e o código abaixo, e crie sua senha</li>
+                    </ol>
+                    <div class="codigo-ativacao">@c.Codigo</div>
+                </div>
+            </div>
+        </article>
+    }
+</div>
+
+@code {
+    private record Cartao(string Nome, string Matricula, string? Setor, string Codigo);
+
+    private List<Cartao> cartoes = [];
+    private string setor = "", empresaNome = "", enderecoApp = "", qrApp = "", rotuloLogin = "";
+    private bool carregado;
+
+    private List<Cartao> Filtrados => setor == "" ? cartoes : cartoes.Where(c => (c.Setor ?? "Sem setor") == setor).ToList();
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var empresa = await db.Empresas.FirstAsync(e => e.Id == EmpresaId);
+        empresaNome = empresa.Nome;
+        rotuloLogin = AcessoColaboradorService.RotuloLogin(empresa.TipoLogin);
+        var baseApp = (Config["Rangu:EnderecoApp"] ?? "http://localhost:5200").TrimEnd('/');
+        enderecoApp = $"{baseApp.Replace("https://", "").Replace("http://", "")}/primeiro-acesso?empresa={empresa.Codigo}";
+        qrApp = Rangu.Shared.Qr.Svg($"{baseApp}/primeiro-acesso?empresa={empresa.Codigo}");
+        cartoes = await db.Colaboradores
+            .Where(c => c.EmpresaId == EmpresaId && c.Ativo && c.CodigoAtivacao != null)
+            .OrderBy(c => c.Setor).ThenBy(c => c.Nome)
+            .Select(c => new Cartao(c.Nome, c.Matricula, c.Setor, c.CodigoAtivacao!))
+            .ToListAsync();
+        carregado = true;
+    }
+}

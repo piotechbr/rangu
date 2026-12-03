@@ -1,6 +1,75 @@
 @page "/admin"
 @attribute [Authorize(Policy = Politicas.Admin)]
+@inherits PaginaAdmin
+@using Microsoft.EntityFrameworkCore
 
 <PageTitle>Administração – Rangu</PageTitle>
+
 <h1>Administração</h1>
-<p>Em construção: empresas, restaurantes e contratos.</p>
+
+<div class="duas-colunas">
+    <section class="bloco">
+        <div class="titulo-pagina">
+            <h2>Empresas</h2>
+            <a class="btn btn-primary btn-lg" href="admin/empresas/nova">+ Nova empresa</a>
+        </div>
+        <table class="tabela clicavel">
+            <thead><tr><th>Empresa</th><th>Código</th><th class="num">Colaboradores</th><th class="num">Convênios</th></tr></thead>
+            <tbody>
+                @foreach (var e in empresas)
+                {
+                    <tr @onclick='() => Nav.NavigateTo($"admin/empresas/{e.Id}")'>
+                        <td><a href="admin/empresas/@e.Id">@e.Nome</a>@(e.Ativa ? "" : " (inativa)")</td>
+                        <td>@e.Codigo</td>
+                        <td class="num">@e.Colaboradores</td>
+                        <td class="num">@e.Convenios</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <section class="bloco">
+        <div class="titulo-pagina">
+            <h2>Restaurantes</h2>
+            <a class="btn btn-primary btn-lg" href="admin/restaurantes/novo">+ Novo restaurante</a>
+        </div>
+        <table class="tabela clicavel">
+            <thead><tr><th>Restaurante</th><th class="num">Convênios</th><th class="num">Refeições no mês</th></tr></thead>
+            <tbody>
+                @foreach (var r in restaurantes)
+                {
+                    <tr @onclick='() => Nav.NavigateTo($"admin/restaurantes/{r.Id}")'>
+                        <td><a href="admin/restaurantes/@r.Id">@r.Nome</a>@(r.Ativo ? "" : " (inativo)")</td>
+                        <td class="num">@r.Convenios</td>
+                        <td class="num">@r.Refeicoes</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+</div>
+
+@code {
+    private record EmpresaLinha(Guid Id, string Nome, string Codigo, bool Ativa, int Colaboradores, int Convenios);
+    private record RestauranteLinha(Guid Id, string Nome, bool Ativo, int Convenios, int Refeicoes);
+
+    private List<EmpresaLinha> empresas = [];
+    private List<RestauranteLinha> restaurantes = [];
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var mes = Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow));
+        empresas = await db.Empresas.OrderBy(e => e.Nome)
+            .Select(e => new EmpresaLinha(e.Id, e.Nome, e.Codigo, e.Ativa,
+                db.Colaboradores.Count(c => c.EmpresaId == e.Id && c.Ativo),
+                db.Convenios.Count(v => v.EmpresaId == e.Id && v.Ativo)))
+            .ToListAsync();
+        restaurantes = await db.Restaurantes.OrderBy(r => r.Nome)
+            .Select(r => new RestauranteLinha(r.Id, r.Nome, r.Ativo,
+                db.Convenios.Count(v => v.RestauranteId == r.Id && v.Ativo),
+                db.Consumos.Count(c => c.RestauranteId == r.Id && c.Data >= mes && c.Status == StatusConsumo.Valido)))
+            .ToListAsync();
+    }
+}

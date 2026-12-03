@@ -100,9 +100,40 @@ public class FechamentoService(RanguDbContext db, TimeProvider relogio)
     public static string ParaCsv(IEnumerable<LinhaFolha> linhas)
     {
         var sb = new System.Text.StringBuilder("Matricula;Nome;CPF;Setor;Refeicoes;ValorDescontar\n");
-        var br = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
         foreach (var l in linhas)
-            sb.Append($"{l.Matricula};{l.Nome};{l.Cpf};{l.Setor};{l.Refeicoes};{l.ValorDescontar.ToString("0.00", br)}\n");
+            sb.Append($"{l.Matricula};{l.Nome};{l.Cpf};{l.Setor};{l.Refeicoes};{l.ValorDescontar.ToString("0.00", Regras.PtBr)}\n");
         return sb.ToString();
+    }
+
+    public static byte[] ParaExcel(IEnumerable<LinhaFolha> linhas, string empresa, DateOnly competencia)
+    {
+        using var wb = new ClosedXML.Excel.XLWorkbook();
+        var ws = wb.AddWorksheet("Folha");
+        ws.Cell(1, 1).Value = $"{empresa} – refeições de {competencia.ToString("MMMM 'de' yyyy", Regras.PtBr)}";
+        ws.Cell(1, 1).Style.Font.Bold = true;
+        string[] titulos = ["Matrícula", "Nome", "CPF", "Setor", "Refeições", "Valor a descontar"];
+        for (var i = 0; i < titulos.Length; i++) ws.Cell(3, i + 1).Value = titulos[i];
+        ws.Row(3).Style.Font.Bold = true;
+
+        var r = 4;
+        foreach (var l in linhas)
+        {
+            ws.Cell(r, 1).SetValue(l.Matricula);
+            ws.Cell(r, 2).Value = l.Nome;
+            ws.Cell(r, 3).Value = Regras.FormatarCpf(l.Cpf);
+            ws.Cell(r, 4).Value = l.Setor;
+            ws.Cell(r, 5).Value = l.Refeicoes;
+            ws.Cell(r, 6).Value = l.ValorDescontar;
+            r++;
+        }
+        ws.Cell(r, 4).Value = "Total";
+        ws.Cell(r, 4).Style.Font.Bold = true;
+        ws.Cell(r, 5).FormulaA1 = $"SUM(E4:E{r - 1})";
+        ws.Cell(r, 6).FormulaA1 = $"SUM(F4:F{r - 1})";
+        ws.Range(4, 6, r, 6).Style.NumberFormat.Format = "R$ #,##0.00";
+        ws.Columns().AdjustToContents();
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
     }
 }

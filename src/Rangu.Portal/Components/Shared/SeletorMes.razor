@@ -1,0 +1,14 @@
+<div class="seletor-mes">
+    <button type="button" class="btn btn-outline-secondary" @onclick="() => Mudar(-1)">‹ Anterior</button>
+    <strong>@Competencia.ToString("MMMM 'de' yyyy", Regras.PtBr)</strong>
+    <button type="button" class="btn btn-outline-secondary" @onclick="() => Mudar(1)" disabled="@EhAtual">Próximo ›</button>
+</div>
+
+@code {
+    [Parameter] public DateOnly Competencia { get; set; }
+    [Parameter] public EventCallback<DateOnly> CompetenciaChanged { get; set; }
+
+    private bool EhAtual => Competencia >= Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow));
+
+    private Task Mudar(int meses) => CompetenciaChanged.InvokeAsync(Competencia.AddMonths(meses));
+}

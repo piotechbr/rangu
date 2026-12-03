@@ -1,0 +1,77 @@
+@page "/empresa"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Início – Rangu</PageTitle>
+
+@if (empresa is not null)
+{
+    <div class="titulo-pagina">
+        <h1>@empresa.Nome</h1>
+        <SeletorMes Competencia="competencia" CompetenciaChanged="MudarMesAsync" />
+    </div>
+
+    <div class="indicadores">
+        <div><span>Refeições no mês</span><strong>@refeicoes</strong></div>
+        <div><span>Valor do subsídio</span><strong>@total.ToString("C")</strong></div>
+        <div><span>Colaboradores ativos</span><strong>@ativos</strong></div>
+        <a href="empresa/codigos" class="@(aguardando > 0 ? "alerta" : "")"><span>Ainda não ativaram o app</span><strong>@aguardando</strong></a>
+    </div>
+
+    <h2>Por restaurante</h2>
+    @if (porRestaurante.Count == 0)
+    {
+        <p class="texto-apoio">Nenhuma refeição neste mês.</p>
+    }
+    else
+    {
+        <table class="tabela">
+            <thead><tr><th>Restaurante</th><th class="num">Refeições</th><th class="num">Valor</th></tr></thead>
+            <tbody>
+                @foreach (var r in porRestaurante)
+                {
+                    <tr><td>@r.Nome</td><td class="num">@r.Qtd</td><td class="num">@r.Valor.ToString("C")</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <div class="atalhos">
+        <a class="btn btn-outline-primary btn-lg" href="empresa/colaboradores">Colaboradores</a>
+        <a class="btn btn-outline-primary btn-lg" href="empresa/importar">Importar planilha</a>
+        <a class="btn btn-outline-primary btn-lg" href="empresa/folha">Arquivo da folha</a>
+    </div>
+}
+
+@code {
+    private Empresa? empresa;
+    private DateOnly competencia = Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow));
+    private int refeicoes, ativos, aguardando;
+    private decimal total;
+    private List<(string Nome, int Qtd, decimal Valor)> porRestaurante = [];
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        empresa = await db.Empresas.FirstAsync(e => e.Id == EmpresaId);
+        ativos = await db.Colaboradores.CountAsync(c => c.EmpresaId == EmpresaId && c.Ativo);
+        aguardando = await db.Colaboradores.CountAsync(c => c.EmpresaId == EmpresaId && c.Ativo && c.CodigoAtivacao != null);
+
+        var fim = competencia.AddMonths(1);
+        var dados = await db.Consumos
+            .Where(c => c.EmpresaId == EmpresaId && c.Data >= competencia && c.Data < fim && c.Status == StatusConsumo.Valido)
+            .GroupBy(c => c.Restaurante!.Nome)
+            .Select(g => new { Nome = g.Key, Qtd = g.Count(), Valor = g.Sum(c => c.ValorSubsidio) })
+            .ToListAsync();
+        porRestaurante = dados.OrderByDescending(d => d.Qtd).Select(d => (d.Nome, d.Qtd, d.Valor)).ToList();
+        refeicoes = porRestaurante.Sum(r => r.Qtd);
+        total = porRestaurante.Sum(r => r.Valor);
+    }
+
+    private async Task MudarMesAsync(DateOnly c)
+    {
+        competencia = c;
+        await CarregarAsync();
+    }
+}

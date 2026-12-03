@@ -1,0 +1,140 @@
+@page "/empresa/importar"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+
+<PageTitle>Importar planilha – Rangu</PageTitle>
+
+<a class="voltar" href="empresa/colaboradores">‹ Voltar para colaboradores</a>
+<h1>Importar colaboradores</h1>
+
+@if (resultado is not null)
+{
+    <div class="alert alert-success" role="alert">@resultado</div>
+    <div class="barra-acoes">
+        <a class="btn btn-primary btn-lg" href="empresa/codigos">Imprimir códigos de ativação</a>
+        <a class="btn btn-outline-primary btn-lg" href="empresa/colaboradores">Ver colaboradores</a>
+    </div>
+}
+else
+{
+    <ol class="passos">
+        <li>
+            <strong>Baixe o modelo</strong> e preencha uma linha por colaborador. Nome e Matrícula são obrigatórios.
+            <div><button class="btn btn-outline-primary btn-lg mt-2" @onclick="BaixarModeloAsync">Baixar modelo (Excel)</button></div>
+        </li>
+        <li>
+            <strong>Envie a planilha.</strong> Quem já existe (mesma matrícula) é atualizado; quem não existe é cadastrado. Nada é gravado antes de você confirmar.
+            <div class="mt-2"><InputFile OnChange="EnviarAsync" accept=".xlsx" class="form-control form-control-lg" /></div>
+        </li>
+    </ol>
+
+    @if (ocupado)
+    {
+        <p class="texto-apoio">Lendo a planilha…</p>
+    }
+    @if (erro is not null)
+    {
+        <div class="alert alert-danger" role="alert">@erro</div>
+    }
+
+    @if (analise is { ErroGeral: null })
+    {
+        <div class="indicadores">
+            <div><span>Novos</span><strong>@analise.Criar</strong></div>
+            <div><span>Serão atualizados</span><strong>@analise.Atualizar</strong></div>
+            <div><span>Sem mudança</span><strong>@analise.Linhas.Count(l => l.Acao == AcaoImportacao.SemMudanca)</strong></div>
+            <div class="@(analise.Erros > 0 ? "alerta" : "")"><span>Com erro</span><strong>@analise.Erros</strong></div>
+        </div>
+
+        @if (analise.Erros > 0)
+        {
+            <div class="alert alert-warning" role="alert">Corrija as linhas com erro na planilha e envie de novo. Nada foi gravado.</div>
+        }
+        else if (analise.PodeAplicar)
+        {
+            <button class="btn btn-primary btn-lg" @onclick="AplicarAsync" disabled="@ocupado">Confirmar importação</button>
+        }
+        else
+        {
+            <div class="alert alert-info" role="alert">A planilha não traz nenhuma mudança.</div>
+        }
+
+        <table class="tabela mt-3">
+            <thead><tr><th>Linha</th><th>O que acontece</th><th>Nome</th><th>Matrícula</th><th>CPF</th><th>Setor</th></tr></thead>
+            <tbody>
+                @foreach (var l in analise.Linhas.OrderBy(l => l.Acao == AcaoImportacao.Erro ? 0 : 1).ThenBy(l => l.Linha))
+                {
+                    <tr class="@(l.Acao == AcaoImportacao.Erro ? "linha-erro" : "")">
+                        <td>@l.Linha</td>
+                        <td>
+                            @switch (l.Acao)
+                            {
+                                case AcaoImportacao.Criar: <span class="etiqueta verde">Novo</span> break;
+                                case AcaoImportacao.Atualizar: <span class="etiqueta amarela">Atualizar</span> break;
+                                case AcaoImportacao.SemMudanca: <span class="etiqueta cinza">Sem mudança</span> break;
+                                default: <span class="etiqueta vermelha">@l.Erro</span> break;
+                            }
+                        </td>
+                        <td>@l.Nome</td>
+                        <td>@l.Matricula</td>
+                        <td>@Regras.FormatarCpf(l.Cpf)</td>
+                        <td>@l.Setor</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private AnaliseImportacao? analise;
+    private string? erro, resultado;
+    private bool ocupado;
+
+    private Task BaixarModeloAsync() => BaixarAsync("modelo-colaboradores-rangu.xlsx", ImportacaoColaboradores.Modelo());
+
+    private async Task EnviarAsync(InputFileChangeEventArgs e)
+    {
+        erro = null;
+        analise = null;
+        if (!e.File.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            erro = "Envie um arquivo do Excel (.xlsx). Se a planilha estiver em outro formato, use \"Salvar como\" no Excel.";
+            return;
+        }
+        ocupado = true;
+        try
+        {
+            using var ms = new MemoryStream();
+            await e.File.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024).CopyToAsync(ms);
+            ms.Position = 0;
+            await using var escopo = Escopos.CreateAsyncScope();
+            analise = await escopo.ServiceProvider.GetRequiredService<ImportacaoColaboradores>().AnalisarAsync(EmpresaId, ms);
+            erro = analise.ErroGeral;
+        }
+        catch (IOException)
+        {
+            erro = "Arquivo muito grande (máximo 10 MB).";
+        }
+        finally
+        {
+            ocupado = false;
+        }
+    }
+
+    private async Task AplicarAsync()
+    {
+        if (analise is null) return;
+        ocupado = true;
+        try
+        {
+            await using var escopo = Escopos.CreateAsyncScope();
+            var (criados, atualizados) = await escopo.ServiceProvider.GetRequiredService<ImportacaoColaboradores>().AplicarAsync(EmpresaId, analise);
+            resultado = $"Importação concluída: {criados} cadastrado(s) e {atualizados} atualizado(s).";
+        }
+        finally
+        {
+            ocupado = false;
+        }
+    }
+}

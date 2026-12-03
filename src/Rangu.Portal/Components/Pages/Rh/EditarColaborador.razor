@@ -1,0 +1,227 @@
+@page "/empresa/colaboradores/novo"
+@page "/empresa/colaboradores/{Id:guid}"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@(Novo ? "Novo colaborador" : f.Nome) – Rangu</PageTitle>
+
+<a class="voltar" href="empresa/colaboradores">‹ Voltar para colaboradores</a>
+
+@if (carregado)
+{
+    <h1>@(Novo ? "Novo colaborador" : f.Nome)</h1>
+
+    @if (mensagem is not null)
+    {
+        <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+    }
+
+    @if (!Novo && codigoAtivacao is not null && ativo)
+    {
+        <div class="cartao destaque">
+            <strong>Aguardando o primeiro acesso.</strong>
+            Código de ativação: <span class="codigo grande">@codigoAtivacao</span>
+            <p class="texto-apoio mb-0">Entregue ao colaborador junto com o código da empresa (<strong>@codigoEmpresa</strong>).</p>
+        </div>
+    }
+
+    <form class="formulario" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+        <div class="campo largo">
+            <label class="form-label" for="nome">Nome completo *</label>
+            <input id="nome" class="form-control form-control-lg" @bind="f.Nome" />
+        </div>
+        <div class="campo">
+            <label class="form-label" for="matricula">Matrícula *</label>
+            <input id="matricula" class="form-control form-control-lg" @bind="f.Matricula" />
+        </div>
+        <div class="campo">
+            <label class="form-label" for="cpf">CPF @(tipoLogin == TipoLoginColaborador.Cpf ? "*" : "")</label>
+            <input id="cpf" class="form-control form-control-lg" @bind="f.Cpf" inputmode="numeric" placeholder="000.000.000-00" />
+        </div>
+        <div class="campo">
+            <label class="form-label" for="setor">Setor</label>
+            <input id="setor" class="form-control form-control-lg" @bind="f.Setor" />
+        </div>
+        <div class="campo">
+            <label class="form-label" for="filial">Filial</label>
+            <select id="filial" class="form-select form-select-lg" @bind="f.FilialId">
+                <option value="">—</option>
+                @foreach (var fl in filiais)
+                {
+                    <option value="@fl.Id">@fl.Nome</option>
+                }
+            </select>
+        </div>
+        <div class="campo">
+            <label class="form-label" for="email">E-mail</label>
+            <input id="email" type="email" class="form-control form-control-lg" @bind="f.Email" />
+        </div>
+        @if (tipoLogin == TipoLoginColaborador.Usuario)
+        {
+            <div class="campo">
+                <label class="form-label" for="usuario">Usuário (login no app) *</label>
+                <input id="usuario" class="form-control form-control-lg" @bind="f.Usuario" autocapitalize="none" />
+            </div>
+        }
+        <div class="acoes-form">
+            <button type="submit" class="btn btn-primary btn-lg" disabled="@ocupado">@(Novo ? "Cadastrar" : "Salvar alterações")</button>
+        </div>
+    </form>
+
+    @if (!Novo)
+    {
+        <section class="zona-acoes">
+            <h2>Acesso ao app</h2>
+            <p class="texto-apoio">Se o colaborador esqueceu a senha ou trocou de celular, gere um novo código de ativação. A senha antiga continua valendo até ele criar a nova.</p>
+            <button class="btn btn-outline-primary btn-lg" @onclick="NovoCodigoAsync" disabled="@(!ativo)">Gerar novo código de ativação</button>
+
+            <h2 class="mt-4">Situação</h2>
+            @if (ativo)
+            {
+                <p class="texto-apoio">Ao desligar, o colaborador não consegue mais usar o benefício nos restaurantes nem entrar no app. O histórico é mantido.</p>
+                <button class="btn btn-outline-danger btn-lg" @onclick="() => MudarSituacaoAsync(false)">Desligar colaborador</button>
+            }
+            else
+            {
+                <p><span class="etiqueta cinza">Desligado</span></p>
+                <button class="btn btn-outline-primary btn-lg" @onclick="() => MudarSituacaoAsync(true)">Reativar colaborador</button>
+            }
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private bool Novo => Id is null;
+
+    private sealed class Formulario
+    {
+        public string Nome { get; set; } = "";
+        public string Matricula { get; set; } = "";
+        public string? Cpf { get; set; }
+        public string? Setor { get; set; }
+        public Guid? FilialId { get; set; }
+        public string? Email { get; set; }
+        public string? Usuario { get; set; }
+    }
+
+    private Formulario f = new();
+    private List<Filial> filiais = [];
+    private TipoLoginColaborador tipoLogin;
+    private string codigoEmpresa = "";
+    private string? codigoAtivacao, mensagem;
+    private bool ativo = true, carregado, sucesso, ocupado;
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var empresa = await db.Empresas.FirstAsync(e => e.Id == EmpresaId);
+        tipoLogin = empresa.TipoLogin;
+        codigoEmpresa = empresa.Codigo;
+        filiais = await db.Filiais.Where(x => x.EmpresaId == EmpresaId && x.Ativa).OrderBy(x => x.Nome).ToListAsync();
+
+        if (Id is { } id)
+        {
+            var c = await db.Colaboradores.FirstOrDefaultAsync(x => x.Id == id && x.EmpresaId == EmpresaId);
+            if (c is null) { Nav.NavigateTo("empresa/colaboradores"); return; }
+            f = new Formulario
+            {
+                Nome = c.Nome, Matricula = c.Matricula, Cpf = Regras.FormatarCpf(c.Cpf), Setor = c.Setor,
+                FilialId = c.FilialId, Email = c.Email, Usuario = c.Usuario,
+            };
+            ativo = c.Ativo;
+            codigoAtivacao = c.CodigoAtivacao;
+        }
+        carregado = true;
+    }
+
+    private async Task SalvarAsync()
+    {
+        mensagem = null;
+        var nome = f.Nome.Trim();
+        var matricula = f.Matricula.Trim();
+        var cpf = string.IsNullOrWhiteSpace(f.Cpf) ? null : Regras.SoDigitos(f.Cpf);
+        var usuario = string.IsNullOrWhiteSpace(f.Usuario) ? null : f.Usuario.Trim().ToLowerInvariant();
+
+        string? erro = null;
+        if (nome == "") erro = "Informe o nome.";
+        else if (matricula == "") erro = "Informe a matrícula.";
+        else if (cpf is not null && !Regras.CpfValido(cpf)) erro = "CPF inválido.";
+        else if (tipoLogin == TipoLoginColaborador.Cpf && cpf is null) erro = "Nesta empresa o login é pelo CPF: informe o CPF.";
+        else if (tipoLogin == TipoLoginColaborador.Usuario && usuario is null) erro = "Nesta empresa o login é por usuário: informe o usuário.";
+        if (erro is not null) { Falhar(erro); return; }
+
+        ocupado = true;
+        try
+        {
+            await using var db = await Banco.CreateDbContextAsync();
+            var outros = db.Colaboradores.Where(x => x.EmpresaId == EmpresaId && x.Id != (Id ?? Guid.Empty));
+            if (await outros.AnyAsync(x => x.Matricula == matricula)) { Falhar("Já existe um colaborador com esta matrícula."); return; }
+            if (cpf is not null && await outros.AnyAsync(x => x.Cpf == cpf)) { Falhar("Já existe um colaborador com este CPF."); return; }
+            if (usuario is not null && await outros.AnyAsync(x => x.Usuario == usuario)) { Falhar("Este usuário já está em uso."); return; }
+
+            Colaborador c;
+            if (Id is { } id)
+            {
+                c = await db.Colaboradores.FirstAsync(x => x.Id == id && x.EmpresaId == EmpresaId);
+            }
+            else
+            {
+                c = new Colaborador { EmpresaId = EmpresaId, Nome = nome, Matricula = matricula };
+                db.Colaboradores.Add(c);
+            }
+            c.Nome = nome;
+            c.Matricula = matricula;
+            c.Cpf = cpf;
+            c.Setor = string.IsNullOrWhiteSpace(f.Setor) ? null : f.Setor.Trim();
+            c.FilialId = f.FilialId;
+            c.Email = string.IsNullOrWhiteSpace(f.Email) ? null : f.Email.Trim();
+            c.Usuario = usuario;
+            await db.SaveChangesAsync();
+
+            if (Novo)
+            {
+                Nav.NavigateTo($"empresa/colaboradores/{c.Id}");
+                return;
+            }
+            sucesso = true;
+            mensagem = "Alterações salvas.";
+        }
+        finally
+        {
+            ocupado = false;
+        }
+    }
+
+    private async Task NovoCodigoAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var c = await db.Colaboradores.FirstAsync(x => x.Id == Id && x.EmpresaId == EmpresaId);
+        c.CodigoAtivacao = Colaborador.NovoCodigoAtivacao();
+        c.FalhasLogin = 0;
+        c.BloqueadoAte = null;
+        await db.SaveChangesAsync();
+        codigoAtivacao = c.CodigoAtivacao;
+        sucesso = true;
+        mensagem = "Novo código gerado. Entregue ao colaborador para ele criar uma nova senha em \"Primeiro acesso\".";
+    }
+
+    private async Task MudarSituacaoAsync(bool novoAtivo)
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var c = await db.Colaboradores.FirstAsync(x => x.Id == Id && x.EmpresaId == EmpresaId);
+        c.Ativo = novoAtivo;
+        await db.SaveChangesAsync();
+        ativo = novoAtivo;
+        sucesso = true;
+        mensagem = novoAtivo ? "Colaborador reativado." : "Colaborador desligado.";
+    }
+
+    private void Falhar(string erro)
+    {
+        sucesso = false;
+        mensagem = erro;
+    }
+}

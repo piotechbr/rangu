@@ -1,0 +1,140 @@
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@inject IServiceScopeFactory Escopos
+
+@* Usuários de uma empresa (RH) ou de um restaurante (caixas). *@
+<section class="bloco">
+    <h2>@Titulo</h2>
+
+    @if (senhaGerada is not null)
+    {
+        <div class="cartao destaque" role="status">
+            Senha de <strong>@senhaPara</strong>: <span class="codigo grande">@senhaGerada</span>
+            <p class="texto-apoio mb-0">Anote e envie à pessoa agora: ela não será mostrada de novo.</p>
+        </div>
+    }
+    @if (erro is not null)
+    {
+        <div class="alert alert-danger" role="alert">@erro</div>
+    }
+
+    @if (usuarios.Count == 0)
+    {
+        <p class="texto-apoio">Nenhum usuário ainda.</p>
+    }
+    else
+    {
+        <table class="tabela">
+            <thead><tr><th>Nome</th><th>E-mail</th><th>Situação</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var u in usuarios)
+                {
+                    var bloqueado = u.LockoutEnd > DateTimeOffset.UtcNow;
+                    <tr>
+                        <td>@u.Nome</td>
+                        <td>@u.Email</td>
+                        <td>@(bloqueado ? "Bloqueado" : "Ativo")</td>
+                        <td class="acoes-linha">
+                            <button class="btn btn-link" @onclick="() => NovaSenhaAsync(u.Id)">Gerar nova senha</button>
+                            <button class="btn btn-link" @onclick="() => BloquearAsync(u.Id, !bloqueado)">@(bloqueado ? "Desbloquear" : "Bloquear")</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <form class="linha-form" @onsubmit="CriarAsync" @onsubmit:preventDefault>
+        <input class="form-control form-control-lg" placeholder="Nome" @bind="nome" aria-label="Nome do novo usuário" />
+        <input class="form-control form-control-lg" placeholder="E-mail" type="email" @bind="email" aria-label="E-mail do novo usuário" />
+        <button type="submit" class="btn btn-outline-primary btn-lg">Adicionar usuário</button>
+    </form>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PerfilUsuario Perfil { get; set; }
+    [Parameter] public Guid? EmpresaId { get; set; }
+    [Parameter] public Guid? RestauranteId { get; set; }
+    [Parameter] public string Titulo { get; set; } = "Usuários";
+
+    private List<Usuario> usuarios = [];
+    private string nome = "", email = "";
+    private string? erro, senhaGerada, senhaPara;
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        await using var escopo = Escopos.CreateAsyncScope();
+        var db = escopo.ServiceProvider.GetRequiredService<RanguDbContext>();
+        usuarios = await db.Users
+            .Where(u => u.Perfil == Perfil && u.EmpresaId == EmpresaId && u.RestauranteId == RestauranteId)
+            .OrderBy(u => u.Nome).AsNoTracking().ToListAsync();
+    }
+
+    private async Task CriarAsync()
+    {
+        erro = null;
+        senhaGerada = null;
+        if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(email)) { erro = "Informe nome e e-mail."; return; }
+        await using var escopo = Escopos.CreateAsyncScope();
+        var users = escopo.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+        var senha = GerarSenha();
+        var u = new Usuario
+        {
+            UserName = email.Trim(), Email = email.Trim(), EmailConfirmed = true, Nome = nome.Trim(),
+            Perfil = Perfil, EmpresaId = EmpresaId, RestauranteId = RestauranteId,
+        };
+        var r = await users.CreateAsync(u, senha);
+        if (!r.Succeeded)
+        {
+            erro = r.Errors.Any(e => e.Code is "DuplicateUserName" or "DuplicateEmail")
+                ? "Já existe um usuário com este e-mail."
+                : string.Join(" ", r.Errors.Select(e => e.Description));
+            return;
+        }
+        (senhaGerada, senhaPara) = (senha, u.Email);
+        nome = email = "";
+        await CarregarAsync();
+    }
+
+    private async Task NovaSenhaAsync(Guid id)
+    {
+        erro = null;
+        await using var escopo = Escopos.CreateAsyncScope();
+        var users = escopo.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+        var u = await users.FindByIdAsync(id.ToString());
+        if (u is null) return;
+        var senha = GerarSenha();
+        await users.RemovePasswordAsync(u);
+        await users.AddPasswordAsync(u, senha);
+        await users.SetLockoutEndDateAsync(u, null);
+        await users.UpdateSecurityStampAsync(u); // derruba sessões abertas com a senha antiga
+        (senhaGerada, senhaPara) = (senha, u.Email);
+        await CarregarAsync();
+    }
+
+    private async Task BloquearAsync(Guid id, bool bloquear)
+    {
+        await using var escopo = Escopos.CreateAsyncScope();
+        var users = escopo.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+        var u = await users.FindByIdAsync(id.ToString());
+        if (u is null) return;
+        await users.SetLockoutEnabledAsync(u, true);
+        await users.SetLockoutEndDateAsync(u, bloquear ? DateTimeOffset.MaxValue : null);
+        if (bloquear) await users.UpdateSecurityStampAsync(u);
+        await CarregarAsync();
+    }
+
+    /// <summary>10 caracteres fáceis de ditar (sem 0/O, 1/l/I).</summary>
+    private static string GerarSenha()
+    {
+        const string letras = "abcdefghjkmnpqrstuvwxyz", maiusculas = "ABCDEFGHJKMNPQRSTUVWXYZ", numeros = "23456789";
+        var todos = letras + maiusculas + numeros;
+        var s = new char[10];
+        s[0] = maiusculas[System.Security.Cryptography.RandomNumberGenerator.GetInt32(maiusculas.Length)];
+        s[1] = numeros[System.Security.Cryptography.RandomNumberGenerator.GetInt32(numeros.Length)];
+        for (var i = 2; i < s.Length; i++) s[i] = todos[System.Security.Cryptography.RandomNumberGenerator.GetInt32(todos.Length)];
+        return new string(s.OrderBy(_ => System.Security.Cryptography.RandomNumberGenerator.GetInt32(1000)).ToArray());
+    }
+}

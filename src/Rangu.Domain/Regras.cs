@@ -18,4 +18,27 @@ public static class Regras
     };
 
     public static DateOnly Competencia(DateOnly data) => new(data.Year, data.Month, 1);
+
+    public static string SoDigitos(string? texto) => new((texto ?? "").Where(char.IsAsciiDigit).ToArray());
+
+    /// <summary>Confere os dígitos verificadores do CPF.</summary>
+    public static bool CpfValido(string? cpf)
+    {
+        var d = SoDigitos(cpf);
+        if (d.Length != 11 || d.Distinct().Count() == 1) return false;
+        for (var t = 9; t < 11; t++)
+        {
+            var soma = 0;
+            for (var i = 0; i < t; i++) soma += (d[i] - '0') * (t + 1 - i);
+            var dv = soma * 10 % 11 % 10;
+            if (d[t] - '0' != dv) return false;
+        }
+        return true;
+    }
+
+    public static string FormatarCpf(string? cpf) =>
+        SoDigitos(cpf) is { Length: 11 } d ? $"{d[..3]}.{d[3..6]}.{d[6..9]}-{d[9..]}" : cpf ?? "";
+
+    public static string FormatarCnpj(string? cnpj) =>
+        SoDigitos(cnpj) is { Length: 14 } d ? $"{d[..2]}.{d[2..5]}.{d[5..8]}/{d[8..12]}-{d[12..]}" : cnpj ?? "";
 }
