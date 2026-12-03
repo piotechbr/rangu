@@ -1,23 +1,38 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<header class="topo">
+    <a class="marca" href="">Rangu</a>
+    <AuthorizeView>
+        <Authorized>
+            <nav class="menu">
+                @switch (context.User.Perfil())
+                {
+                    case PerfilUsuario.Restaurante:
+                        <NavLink href="restaurante/leitura">Ler QR code</NavLink>
+                        break;
+                    case PerfilUsuario.Empresa:
+                        <NavLink href="empresa" Match="NavLinkMatch.All">Início</NavLink>
+                        break;
+                    case PerfilUsuario.AdminPlataforma:
+                        <NavLink href="admin" Match="NavLinkMatch.All">Início</NavLink>
+                        break;
+                }
+            </nav>
+            <span class="usuario">@context.User.Nome()</span>
+            <form action="sair" method="post">
+                <AntiforgeryToken />
+                <button type="submit" class="btn btn-outline-light">Sair</button>
+            </form>
+        </Authorized>
+    </AuthorizeView>
+</header>
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
-
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
+<main class="conteudo">
+    @Body
+</main>
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
+    Ocorreu um erro inesperado.
+    <a href="." class="reload">Recarregar</a>
     <span class="dismiss">🗙</span>
 </div>

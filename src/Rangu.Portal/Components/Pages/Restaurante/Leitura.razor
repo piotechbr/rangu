@@ -1,0 +1,237 @@
+@page "/restaurante/leitura"
+@attribute [Authorize(Policy = Politicas.Restaurante)]
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject IServiceScopeFactory Escopos
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Ler QR code – Rangu</PageTitle>
+
+<div class="leitura">
+    <section class="painel-camera">
+        <div class="camera">
+            <video @ref="video" aria-label="Câmera para ler o QR code"></video>
+            <div class="mira" aria-hidden="true"></div>
+        </div>
+        @if (erroCamera is not null)
+        {
+            <div class="alert alert-warning mt-2" role="alert">@erroCamera</div>
+            <button class="btn btn-outline-primary btn-lg w-100" @onclick="IniciarCameraAsync">Tentar a câmera de novo</button>
+        }
+        else
+        {
+            <p class="texto-apoio">Aponte a câmera para o QR code no celular do colaborador.</p>
+        }
+
+        <button class="btn btn-outline-secondary btn-lg w-100 mt-2" @onclick="() => digitando = !digitando">
+            @(digitando ? "Fechar digitação" : "Câmera não leu? Digitar matrícula e código")
+        </button>
+
+        @if (digitando)
+        {
+            <form class="digitar" @onsubmit="RegistrarDigitadoAsync" @onsubmit:preventDefault>
+                <label class="form-label" for="matricula">Matrícula</label>
+                <input id="matricula" class="form-control form-control-lg" @bind="matricula" inputmode="numeric" autocomplete="off" />
+                <label class="form-label mt-2" for="codigo">Código de 6 dígitos (aparece embaixo do QR)</label>
+                <input id="codigo" class="form-control form-control-lg codigo" @bind="codigo" inputmode="numeric" maxlength="6" autocomplete="off" />
+                <button type="submit" class="btn btn-primary btn-lg w-100 mt-3" disabled="@processando">Registrar</button>
+            </form>
+        }
+    </section>
+
+    <section class="painel-resultado" aria-live="polite">
+        @if (processando)
+        {
+            <div class="resultado aguardando">Conferindo…</div>
+        }
+        else if (ultimo is { } r)
+        {
+            <div class="resultado @(r.Sucesso ? "ok" : "recusado")">
+                <div class="selo">@(r.Sucesso ? "✓ LIBERADO" : "✗ NÃO LIBERADO")</div>
+                @if (r.Colaborador is { } c)
+                {
+                    <div class="pessoa">
+                        @if (c.FotoUrl is not null)
+                        {
+                            <img src="@c.FotoUrl" alt="Foto de @c.Nome" />
+                        }
+                        else
+                        {
+                            <div class="iniciais" aria-hidden="true">@Iniciais(c.Nome)</div>
+                        }
+                        <div>
+                            <div class="nome">@c.Nome</div>
+                            <div>Matrícula @c.Matricula@(c.Setor is null ? "" : $" · {c.Setor}")</div>
+                            <div>@c.Empresa</div>
+                        </div>
+                    </div>
+                }
+                <p class="mensagem">@r.Mensagem</p>
+                @if (r.Sucesso && r.ConsumoId is { } id)
+                {
+                    <button class="btn btn-link" @onclick="() => CancelarAsync(id)">Registrei por engano: cancelar</button>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="resultado vazio">O resultado da leitura aparece aqui.</div>
+        }
+
+        <h2 class="mt-4">Hoje <small class="text-muted">@hoje.Count(h => h.Status == StatusConsumo.Valido) refeições · @hoje.Where(h => h.Status == StatusConsumo.Valido).Sum(h => h.Valor).ToString("C")</small></h2>
+        @if (hoje.Count == 0)
+        {
+            <p class="texto-apoio">Nenhum registro hoje.</p>
+        }
+        else
+        {
+            <ul class="lista-hoje">
+                @foreach (var h in hoje)
+                {
+                    <li class="@(h.Status == StatusConsumo.Cancelado ? "cancelado" : "")">
+                        <span class="hora">@h.Hora.ToString("HH:mm")</span>
+                        <span class="quem">@h.Nome <small>@h.Matricula · @h.Empresa</small></span>
+                        <span class="valor">@(h.Status == StatusConsumo.Cancelado ? "cancelado" : h.Valor.ToString("C"))</span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    private ElementReference video;
+    private IJSObjectReference? modulo;
+    private DotNetObjectReference<Leitura>? referencia;
+    private Guid restauranteId, usuarioId;
+
+    private ResultadoConsumo? ultimo;
+    private bool processando, digitando;
+    private string? erroCamera;
+    private string matricula = "", codigo = "";
+    private List<LinhaHoje> hoje = [];
+
+    private record LinhaHoje(Guid Id, DateTime Hora, string Nome, string Matricula, string Empresa, decimal Valor, StatusConsumo Status);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth).User;
+        restauranteId = user.RestauranteId()!.Value;
+        usuarioId = user.UsuarioId();
+        await CarregarHojeAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool primeiraVez)
+    {
+        if (!primeiraVez) return;
+        modulo = await JS.InvokeAsync<IJSObjectReference>("import", "./js/leitor-qr.js");
+        referencia = DotNetObjectReference.Create(this);
+        await IniciarCameraAsync();
+    }
+
+    private async Task IniciarCameraAsync()
+    {
+        if (modulo is null) return;
+        erroCamera = null;
+        try
+        {
+            await modulo.InvokeVoidAsync("iniciar", video, referencia);
+        }
+        catch (JSException ex)
+        {
+            erroCamera = ex.Message.Contains("sem-https")
+                ? "A câmera só funciona com endereço seguro (https). Use a digitação abaixo."
+                : ex.Message.Contains("NotAllowed") || ex.Message.Contains("Permission")
+                    ? "A câmera foi bloqueada. Permita o uso da câmera nas configurações do navegador para este site."
+                    : "Não foi possível abrir a câmera. Use a digitação abaixo.";
+            digitando = true;
+        }
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task QrLido(string texto)
+    {
+        await ExecutarAsync(s => s.RegistrarPorQrAsync(restauranteId, usuarioId, texto));
+    }
+
+    private async Task RegistrarDigitadoAsync()
+    {
+        if (string.IsNullOrWhiteSpace(matricula) || string.IsNullOrWhiteSpace(codigo)) return;
+        await ExecutarAsync(s => s.RegistrarPorCodigoAsync(restauranteId, usuarioId, matricula, codigo));
+        if (ultimo?.Sucesso == true) { matricula = ""; codigo = ""; }
+    }
+
+    private async Task ExecutarAsync(Func<ConsumoService, Task<ResultadoConsumo>> acao)
+    {
+        processando = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            await using var escopo = Escopos.CreateAsyncScope();
+            ultimo = await acao(escopo.ServiceProvider.GetRequiredService<ConsumoService>());
+            await CarregarHojeAsync();
+        }
+        finally
+        {
+            processando = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task CancelarAsync(Guid consumoId)
+    {
+        await using var escopo = Escopos.CreateAsyncScope();
+        var ok = await escopo.ServiceProvider.GetRequiredService<ConsumoService>().CancelarAsync(restauranteId, consumoId);
+        ultimo = ok
+            ? ultimo! with { Sucesso = false, ConsumoId = null, Mensagem = "Registro cancelado. O benefício de hoje voltou a ficar disponível para este colaborador." }
+            : ultimo! with { Mensagem = "Não foi possível cancelar (só no mesmo dia e antes do fechamento)." };
+        await CarregarHojeAsync();
+    }
+
+    private async Task CarregarHojeAsync()
+    {
+        await using var escopo = Escopos.CreateAsyncScope();
+        var db = escopo.ServiceProvider.GetRequiredService<RanguDbContext>();
+        var dia = Regras.DataEmBrasilia(DateTimeOffset.UtcNow);
+        var linhas = await db.Consumos
+            .Where(c => c.RestauranteId == restauranteId && c.Data == dia)
+            .OrderByDescending(c => c.RegistradoEm)
+            .Select(c => new
+            {
+                c.Id, c.RegistradoEm, c.Colaborador!.Nome, c.Colaborador.Matricula,
+                Empresa = db.Empresas.Where(e => e.Id == c.EmpresaId).Select(e => e.Nome).First(),
+                c.ValorSubsidio, c.Status,
+            })
+            .ToListAsync();
+        hoje = linhas.Select(c => new LinhaHoje(c.Id, TimeZoneInfo.ConvertTime(c.RegistradoEm, Regras.FusoBrasilia).DateTime,
+            c.Nome, c.Matricula, c.Empresa, c.ValorSubsidio, c.Status)).ToList();
+    }
+
+    private static string Iniciais(string nome)
+    {
+        var p = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return p.Length switch
+        {
+            0 => "?",
+            1 => p[0][..1].ToUpper(),
+            _ => $"{char.ToUpper(p[0][0])}{char.ToUpper(p[^1][0])}",
+        };
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (modulo is not null)
+            {
+                await modulo.InvokeVoidAsync("parar");
+                await modulo.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        referencia?.Dispose();
+    }
+}

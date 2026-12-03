@@ -1,7 +1,21 @@
-﻿@page "/"
+@page "/"
+@attribute [Authorize]
+@inject NavigationManager Nav
 
-<PageTitle>Home</PageTitle>
+<p>Carregando…</p>
 
-<h1>Hello, world!</h1>
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
 
-Welcome to your new app.
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth).User;
+        Nav.NavigateTo(user.Perfil() switch
+        {
+            PerfilUsuario.Restaurante => "restaurante/leitura",
+            PerfilUsuario.Empresa => "empresa",
+            PerfilUsuario.AdminPlataforma => "admin",
+            _ => "entrar",
+        });
+    }
+}

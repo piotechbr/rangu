@@ -2,6 +2,8 @@ namespace Rangu.Domain;
 
 public static class Regras
 {
+    public static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
     public static readonly TimeZoneInfo FusoBrasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
     public static DateOnly DataEmBrasilia(DateTimeOffset instante) =>

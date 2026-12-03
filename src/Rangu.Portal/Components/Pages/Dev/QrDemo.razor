@@ -1,0 +1,44 @@
+@page "/dev/qr"
+@implements IDisposable
+@inject IWebHostEnvironment Ambiente
+@inject IServiceScopeFactory Escopos
+@using Microsoft.EntityFrameworkCore
+@using Rangu.Shared
+
+<PageTitle>QR de teste – Rangu</PageTitle>
+
+@if (!Ambiente.IsDevelopment())
+{
+    <p>Página disponível só em desenvolvimento.</p>
+}
+else
+{
+    <h1>QR codes de teste</h1>
+    <p class="texto-apoio">Só em desenvolvimento. Faz o papel do app do colaborador até ele ficar pronto. Atualiza sozinho a cada minuto.</p>
+    <div class="qr-demo">
+        @foreach (var c in colaboradores)
+        {
+            var codigo = CodigoTemporario.Gerar(c.SegredoCodigo, DateTimeOffset.UtcNow);
+            <figure>
+                <div class="qr">@((MarkupString)Qr.Svg(CodigoTemporario.ConteudoQr(c.Id, codigo)))</div>
+                <figcaption><strong>@c.Nome</strong><br />Matrícula @c.Matricula · código <span class="codigo">@codigo</span></figcaption>
+            </figure>
+        }
+    </div>
+}
+
+@code {
+    private List<Colaborador> colaboradores = [];
+    private Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Ambiente.IsDevelopment()) return;
+        await using var escopo = Escopos.CreateAsyncScope();
+        colaboradores = await escopo.ServiceProvider.GetRequiredService<RanguDbContext>()
+            .Colaboradores.OrderBy(c => c.Matricula).Take(12).ToListAsync();
+        timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+    }
+
+    public void Dispose() => timer?.Dispose();
+}

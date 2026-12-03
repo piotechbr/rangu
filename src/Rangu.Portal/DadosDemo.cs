@@ -1,0 +1,52 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Rangu.Domain;
+using Rangu.Infrastructure;
+
+namespace Rangu.Portal;
+
+/// <summary>Dados fictícios para desenvolvimento. Só roda em Development e só se o banco estiver vazio.</summary>
+public static class DadosDemo
+{
+    public const string Senha = "Rangu@2026";
+
+    public static async Task CriarAsync(IServiceProvider sp)
+    {
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RanguDbContext>();
+        await db.Database.MigrateAsync();
+        if (await db.Empresas.AnyAsync()) return;
+
+        var empresa = new Empresa
+        {
+            Nome = "Empresa Demo", Cnpj = "11111111000191", ValorSubsidio = 25m,
+            CobrancaColaborador = TipoCobrancaColaborador.Percentual, ValorCobranca = 20,
+        };
+        var filial = new Filial { EmpresaId = empresa.Id, Nome = "Matriz" };
+        var restaurante = new Restaurante { Nome = "Restaurante Demo", Cnpj = "22222222000191" };
+        db.AddRange(empresa, filial, restaurante);
+        db.Convenios.Add(new Convenio { EmpresaId = empresa.Id, RestauranteId = restaurante.Id, Inicio = new DateOnly(2026, 1, 1) });
+        db.Colaboradores.AddRange(
+            new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Ana Lima", Matricula = "1001", Setor = "Produção" },
+            new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Bruno Costa", Matricula = "1002", Setor = "Logística" },
+            new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Carla Dias", Matricula = "1003", Setor = "Administrativo" });
+        await db.SaveChangesAsync();
+
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+        await Criar(users, "admin@rangu.local", "Administração Rangu", PerfilUsuario.AdminPlataforma);
+        await Criar(users, "empresa@rangu.local", "RH Empresa Demo", PerfilUsuario.Empresa, empresaId: empresa.Id);
+        await Criar(users, "restaurante@rangu.local", "Caixa Restaurante Demo", PerfilUsuario.Restaurante, restauranteId: restaurante.Id);
+    }
+
+    private static async Task Criar(UserManager<Usuario> users, string email, string nome, PerfilUsuario perfil,
+        Guid? empresaId = null, Guid? restauranteId = null)
+    {
+        var u = new Usuario
+        {
+            UserName = email, Email = email, EmailConfirmed = true, Nome = nome, Perfil = perfil,
+            EmpresaId = empresaId, RestauranteId = restauranteId,
+        };
+        var r = await users.CreateAsync(u, Senha);
+        if (!r.Succeeded) throw new InvalidOperationException(string.Join("; ", r.Errors.Select(e => e.Description)));
+    }
+}

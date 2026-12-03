@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Rangu.Shared\Rangu.Shared.csproj" />
+    <ProjectReference Include="..\Rangu.Infrastructure\Rangu.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

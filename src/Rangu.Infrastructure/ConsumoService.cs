@@ -112,7 +112,7 @@ public class ConsumoService(RanguDbContext db, TimeProvider relogio)
         }
 
         return new ResultadoConsumo(true, null,
-            $"Liberado. A empresa paga até {empresa.ValorSubsidio:C}; acima disso, cobre a diferença do colaborador.",
+            $"Liberado. A empresa paga até {empresa.ValorSubsidio.ToString("C", Regras.PtBr)}; acima disso, cobre a diferença do colaborador.",
             identificado, consumo.Id, empresa.ValorSubsidio);
     }
 

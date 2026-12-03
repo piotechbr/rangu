@@ -1,0 +1,59 @@
+@page "/entrar"
+@attribute [ExcludeFromInteractiveRouting]
+@layout Layout.MainLayout
+@inject SignInManager<Usuario> SignIn
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.Identity
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>Entrar – Rangu</PageTitle>
+
+<section class="cartao-login">
+    <h1>Entrar</h1>
+    <p class="texto-apoio">Portal do restaurante e da empresa.</p>
+
+    @if (erro is not null)
+    {
+        <div class="alert alert-danger" role="alert">@erro</div>
+    }
+
+    <EditForm Model="Dados" method="post" OnValidSubmit="EntrarAsync" FormName="entrar">
+        <DataAnnotationsValidator />
+        <label class="form-label" for="email">E-mail</label>
+        <InputText id="email" class="form-control form-control-lg" @bind-Value="Dados.Email" autocomplete="username" type="email" />
+        <ValidationMessage For="() => Dados.Email" />
+
+        <label class="form-label mt-3" for="senha">Senha</label>
+        <InputText id="senha" class="form-control form-control-lg" @bind-Value="Dados.Senha" autocomplete="current-password" type="password" />
+        <ValidationMessage For="() => Dados.Senha" />
+
+        <button type="submit" class="btn btn-primary btn-lg w-100 mt-4">Entrar</button>
+    </EditForm>
+</section>
+
+@code {
+    [SupplyParameterFromForm] private Formulario Dados { get; set; } = new();
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    private string? erro;
+
+    private async Task EntrarAsync()
+    {
+        var r = await SignIn.PasswordSignInAsync(Dados.Email.Trim(), Dados.Senha, isPersistent: true, lockoutOnFailure: true);
+        if (r.Succeeded)
+        {
+            var destino = !string.IsNullOrEmpty(ReturnUrl) && Uri.IsWellFormedUriString(ReturnUrl, UriKind.Relative) && !ReturnUrl.StartsWith("//")
+                ? ReturnUrl : "";
+            Nav.NavigateTo(Nav.BaseUri + destino.TrimStart('/'));
+            return;
+        }
+        erro = r.IsLockedOut
+            ? "Muitas tentativas erradas. Aguarde alguns minutos e tente de novo."
+            : "E-mail ou senha incorretos.";
+    }
+
+    private sealed class Formulario
+    {
+        [Required(ErrorMessage = "Informe o e-mail.")] public string Email { get; set; } = "";
+        [Required(ErrorMessage = "Informe a senha.")] public string Senha { get; set; } = "";
+    }
+}
