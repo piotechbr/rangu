@@ -19,7 +19,7 @@ public static class DadosDemo
 
         var empresa = new Empresa
         {
-            Nome = "Empresa Demo", Cnpj = "11111111000191", ValorSubsidio = 25m,
+            Nome = "Empresa Demo", Cnpj = "11111111000191", Codigo = "demo", ValorSubsidio = 25m,
             CobrancaColaborador = TipoCobrancaColaborador.Percentual, ValorCobranca = 20,
         };
         var filial = new Filial { EmpresaId = empresa.Id, Nome = "Matriz" };
@@ -27,7 +27,7 @@ public static class DadosDemo
         db.AddRange(empresa, filial, restaurante);
         db.Convenios.Add(new Convenio { EmpresaId = empresa.Id, RestauranteId = restaurante.Id, Inicio = new DateOnly(2026, 1, 1) });
         db.Colaboradores.AddRange(
-            new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Ana Lima", Matricula = "1001", Setor = "Produção" },
+            ComSenha(new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Ana Lima", Matricula = "1001", Setor = "Produção" }),
             new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Bruno Costa", Matricula = "1002", Setor = "Logística" },
             new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Carla Dias", Matricula = "1003", Setor = "Administrativo" });
         await db.SaveChangesAsync();
@@ -36,6 +36,14 @@ public static class DadosDemo
         await Criar(users, "admin@rangu.local", "Administração Rangu", PerfilUsuario.AdminPlataforma);
         await Criar(users, "empresa@rangu.local", "RH Empresa Demo", PerfilUsuario.Empresa, empresaId: empresa.Id);
         await Criar(users, "restaurante@rangu.local", "Caixa Restaurante Demo", PerfilUsuario.Restaurante, restauranteId: restaurante.Id);
+    }
+
+    /// <summary>Colaborador que já fez o primeiro acesso (senha = Senha).</summary>
+    private static Colaborador ComSenha(Colaborador c)
+    {
+        c.SenhaHash = new PasswordHasher<Colaborador>().HashPassword(c, Senha);
+        c.CodigoAtivacao = null;
+        return c;
     }
 
     private static async Task Criar(UserManager<Usuario> users, string email, string nome, PerfilUsuario perfil,

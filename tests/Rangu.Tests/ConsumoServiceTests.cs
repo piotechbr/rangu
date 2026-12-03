@@ -1,3 +1,4 @@
+using Rangu.Shared;
 using Microsoft.EntityFrameworkCore;
 using Rangu.Domain;
 using Rangu.Infrastructure;
@@ -41,7 +42,7 @@ public class ConsumoServiceTests(PostgresFixture pg) : IClassFixture<PostgresFix
         var sufixo = Random.Shared.NextInt64(10_000_000_000_000, 99_999_999_999_999).ToString();
         var empresa = new Empresa
         {
-            Nome = "Metalúrgica Teste", Cnpj = sufixo, ValorSubsidio = subsidio,
+            Nome = "Metalúrgica Teste", Cnpj = sufixo, Codigo = "e" + sufixo, ValorSubsidio = subsidio,
             CobrancaColaborador = TipoCobrancaColaborador.Percentual, ValorCobranca = 20,
         };
         var restaurante = new Restaurante { Nome = "Restaurante da Esquina", Cnpj = sufixo };

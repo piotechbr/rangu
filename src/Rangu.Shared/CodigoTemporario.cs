@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace Rangu.Domain;
+namespace Rangu.Shared;
 
 /// <summary>
 /// Código de 6 dígitos que muda a cada minuto (TOTP, RFC 6238, HMAC-SHA1).

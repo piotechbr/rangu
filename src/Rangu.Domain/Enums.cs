@@ -1,3 +1,4 @@
+global using Rangu.Shared;
 namespace Rangu.Domain;
 
 /// <summary>Como o colaborador se identifica no login do app. Cada empresa escolhe a sua.</summary>

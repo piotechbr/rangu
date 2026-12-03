@@ -78,7 +78,7 @@
             <div class="resultado vazio">O resultado da leitura aparece aqui.</div>
         }
 
-        <h2 class="mt-4">Hoje <small class="text-muted">@hoje.Count(h => h.Status == StatusConsumo.Valido) refeições · @hoje.Where(h => h.Status == StatusConsumo.Valido).Sum(h => h.Valor).ToString("C")</small></h2>
+        <h2 class="mt-4">Hoje <small class="text-muted">@Refeicoes(hoje.Count(h => h.Status == StatusConsumo.Valido)) · @hoje.Where(h => h.Status == StatusConsumo.Valido).Sum(h => h.Valor).ToString("C")</small></h2>
         @if (hoje.Count == 0)
         {
             <p class="texto-apoio">Nenhum registro hoje.</p>
@@ -209,6 +209,8 @@
         hoje = linhas.Select(c => new LinhaHoje(c.Id, TimeZoneInfo.ConvertTime(c.RegistradoEm, Regras.FusoBrasilia).DateTime,
             c.Nome, c.Matricula, c.Empresa, c.ValorSubsidio, c.Status)).ToList();
     }
+
+    private static string Refeicoes(int n) => n == 1 ? "1 refeição" : $"{n} refeições";
 
     private static string Iniciais(string nome)
     {

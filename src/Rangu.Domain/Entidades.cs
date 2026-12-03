@@ -5,6 +5,10 @@ public class Empresa
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public required string Nome { get; set; }
     public required string Cnpj { get; set; }
+
+    /// <summary>Código curto que o colaborador digita no app (ou vem no link) para achar a empresa. Ex.: "metalurgica".</summary>
+    public required string Codigo { get; set; }
+
     public TipoLoginColaborador TipoLogin { get; set; } = TipoLoginColaborador.Matricula;
 
     /// <summary>Quanto a empresa cobre por refeição. Acima disso o colaborador paga a diferença ao restaurante, na hora.</summary>
@@ -47,6 +51,22 @@ public class Colaborador
     public string? FotoUrl { get; set; }
 
     public string? SenhaHash { get; set; }
+
+    /// <summary>Entregue pelo RH para o primeiro acesso (criar a senha). Some depois de usado.</summary>
+    public string? CodigoAtivacao { get; set; } = NovoCodigoAtivacao();
+
+    public int FalhasLogin { get; set; }
+    public DateTimeOffset? BloqueadoAte { get; set; }
+
+    /// <summary>8 caracteres sem os que se confundem (0/O, 1/I/L).</summary>
+    public static string NovoCodigoAtivacao()
+    {
+        const string alfabeto = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        return string.Create(8, 0, (s, _) =>
+        {
+            for (var i = 0; i < s.Length; i++) s[i] = alfabeto[System.Security.Cryptography.RandomNumberGenerator.GetInt32(alfabeto.Length)];
+        });
+    }
 
     /// <summary>Segredo do código que muda a cada minuto (QR e 6 dígitos). Fica também no celular do colaborador.</summary>
     public byte[] SegredoCodigo { get; set; } = CodigoTemporario.NovoSegredo();

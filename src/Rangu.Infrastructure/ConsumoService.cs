@@ -1,3 +1,4 @@
+using Rangu.Shared;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Rangu.Domain;

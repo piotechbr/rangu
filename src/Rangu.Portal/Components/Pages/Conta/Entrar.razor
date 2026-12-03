@@ -20,25 +20,27 @@
     <EditForm Model="Dados" method="post" OnValidSubmit="EntrarAsync" FormName="entrar">
         <DataAnnotationsValidator />
         <label class="form-label" for="email">E-mail</label>
-        <InputText id="email" class="form-control form-control-lg" @bind-Value="Dados.Email" autocomplete="username" type="email" />
-        <ValidationMessage For="() => Dados.Email" />
+        <InputText id="email" class="form-control form-control-lg" @bind-Value="Dados!.Email" autocomplete="username" type="email" />
+        <ValidationMessage For="() => Dados!.Email" />
 
         <label class="form-label mt-3" for="senha">Senha</label>
-        <InputText id="senha" class="form-control form-control-lg" @bind-Value="Dados.Senha" autocomplete="current-password" type="password" />
-        <ValidationMessage For="() => Dados.Senha" />
+        <InputText id="senha" class="form-control form-control-lg" @bind-Value="Dados!.Senha" autocomplete="current-password" type="password" />
+        <ValidationMessage For="() => Dados!.Senha" />
 
         <button type="submit" class="btn btn-primary btn-lg w-100 mt-4">Entrar</button>
     </EditForm>
 </section>
 
 @code {
-    [SupplyParameterFromForm] private Formulario Dados { get; set; } = new();
+    [SupplyParameterFromForm] private Formulario? Dados { get; set; }
+
+    protected override void OnInitialized() => Dados ??= new();
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
     private string? erro;
 
     private async Task EntrarAsync()
     {
-        var r = await SignIn.PasswordSignInAsync(Dados.Email.Trim(), Dados.Senha, isPersistent: true, lockoutOnFailure: true);
+        var r = await SignIn.PasswordSignInAsync(Dados!.Email.Trim(), Dados.Senha, isPersistent: true, lockoutOnFailure: true);
         if (r.Succeeded)
         {
             var destino = !string.IsNullOrEmpty(ReturnUrl) && Uri.IsWellFormedUriString(ReturnUrl, UriKind.Relative) && !ReturnUrl.StartsWith("//")

@@ -1,0 +1,56 @@
+@page "/conta"
+@inherits PaginaLogada
+
+<PageTitle>Minha conta – Rangu</PageTitle>
+
+@if (Pronta && Sessao.Perfil is { } p)
+{
+    <main class="tela">
+        <h1>Minha conta</h1>
+        <dl class="dados">
+            <dt>Nome</dt><dd>@p.Nome</dd>
+            <dt>Matrícula</dt><dd>@p.Matricula</dd>
+            @if (p.Setor is not null) { <dt>Setor</dt><dd>@p.Setor</dd> }
+            <dt>Empresa</dt><dd>@p.Empresa</dd>
+        </dl>
+
+        <h2>Trocar senha</h2>
+        @if (mensagem is not null)
+        {
+            <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+        }
+        <form @onsubmit="TrocarAsync" @onsubmit:preventDefault>
+            <label class="form-label" for="atual">Senha atual</label>
+            <input id="atual" type="password" class="form-control form-control-lg" @bind="atual" autocomplete="current-password" />
+            <label class="form-label mt-3" for="nova">Nova senha (mínimo @Senhas.TamanhoMinimo caracteres)</label>
+            <input id="nova" type="password" class="form-control form-control-lg" @bind="nova" autocomplete="new-password" />
+            <button type="submit" class="btn btn-primary btn-lg w-100 mt-3" disabled="@ocupado">Trocar senha</button>
+        </form>
+
+        <button class="btn btn-outline-danger btn-lg w-100 mt-5" @onclick="SairAsync">Sair deste celular</button>
+        <p class="apoio mt-2">Ao sair, o QR code só volta a aparecer depois de entrar de novo.</p>
+    </main>
+    <NavegacaoInferior />
+}
+
+@code {
+    private string atual = "", nova = "";
+    private string? mensagem;
+    private bool sucesso, ocupado;
+
+    private async Task TrocarAsync()
+    {
+        ocupado = true;
+        var r = await Api.TrocarSenhaAsync(new PedidoTrocarSenha(atual, nova));
+        ocupado = false;
+        sucesso = r.Ok;
+        mensagem = r.Ok ? "Senha trocada." : r.Erro;
+        if (r.Ok) atual = nova = "";
+    }
+
+    private async Task SairAsync()
+    {
+        await Sessao.SairAsync();
+        Nav.NavigateTo("entrar", replace: true);
+    }
+}

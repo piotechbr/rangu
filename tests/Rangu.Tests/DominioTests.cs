@@ -1,3 +1,4 @@
+using Rangu.Shared;
 using Rangu.Domain;
 
 namespace Rangu.Tests;
@@ -51,7 +52,7 @@ public class CodigoTemporarioTests
 public class RegrasTests
 {
     private static Empresa Empresa(TipoCobrancaColaborador tipo, decimal valor) =>
-        new() { Nome = "X", Cnpj = "1", ValorSubsidio = 25m, CobrancaColaborador = tipo, ValorCobranca = valor };
+        new() { Nome = "X", Cnpj = "1", Codigo = "x", ValorSubsidio = 25m, CobrancaColaborador = tipo, ValorCobranca = valor };
 
     [Theory]
     [InlineData(TipoCobrancaColaborador.Nenhuma, 0, 0)]

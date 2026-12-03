@@ -1,0 +1,139 @@
+@page "/entrar"
+@page "/primeiro-acesso"
+@inject ApiRangu Api
+@inject Sessao Sessao
+@inject NavigationManager Nav
+
+<PageTitle>@(primeiroAcesso ? "Primeiro acesso" : "Entrar") – Rangu</PageTitle>
+
+<main class="tela tela-acesso">
+    <div class="marca">Rangu</div>
+
+    @if (primeiroAcesso)
+    {
+        <a class="voltar" href="entrar">‹ Voltar para entrar</a>
+    }
+    <h1>@(primeiroAcesso ? "Primeiro acesso" : "Entrar")</h1>
+
+    @if (erro is not null)
+    {
+        <div class="alert alert-danger" role="alert">@erro</div>
+    }
+
+    @if (empresa is null)
+    {
+        <form @onsubmit="BuscarEmpresaAsync" @onsubmit:preventDefault>
+            <label class="form-label" for="empresa">Código da empresa</label>
+            <input id="empresa" class="form-control form-control-lg" @bind="codigoEmpresa" autocapitalize="none" autocomplete="organization" />
+            <p class="apoio">O RH informa este código. Você só precisa digitar uma vez.</p>
+            <button type="submit" class="btn btn-primary btn-lg w-100" disabled="@ocupado">Continuar</button>
+        </form>
+    }
+    else
+    {
+        <div class="empresa-escolhida">
+            <span>@empresa.Nome</span>
+            <button type="button" class="btn btn-link" @onclick="TrocarEmpresa">Trocar empresa</button>
+        </div>
+
+        <form @onsubmit="EnviarAsync" @onsubmit:preventDefault>
+            <label class="form-label" for="login">@empresa.RotuloLogin</label>
+            <input id="login" class="form-control form-control-lg" @bind="login" autocomplete="username" autocapitalize="none"
+                   inputmode="@(empresa.TipoLogin == "Usuario" ? "text" : "numeric")" />
+
+            @if (primeiroAcesso)
+            {
+                <label class="form-label mt-3" for="ativacao">Código de ativação (entregue pelo RH)</label>
+                <input id="ativacao" class="form-control form-control-lg codigo" @bind="ativacao" maxlength="8" autocapitalize="characters" autocomplete="one-time-code" />
+
+                <label class="form-label mt-3" for="nova">Crie uma senha (mínimo @Senhas.TamanhoMinimo caracteres)</label>
+                <input id="nova" type="password" class="form-control form-control-lg" @bind="senha" autocomplete="new-password" />
+
+                <label class="form-label mt-3" for="confirma">Repita a senha</label>
+                <input id="confirma" type="password" class="form-control form-control-lg" @bind="confirmacao" autocomplete="new-password" />
+            }
+            else
+            {
+                <label class="form-label mt-3" for="senha">Senha</label>
+                <input id="senha" type="password" class="form-control form-control-lg" @bind="senha" autocomplete="current-password" />
+            }
+
+            <button type="submit" class="btn btn-primary btn-lg w-100 mt-4" disabled="@ocupado">
+                @(ocupado ? "Aguarde…" : primeiroAcesso ? "Criar senha e entrar" : "Entrar")
+            </button>
+        </form>
+
+        @if (!primeiroAcesso)
+        {
+            <a class="btn btn-outline-secondary btn-lg w-100 mt-3" href="primeiro-acesso">Primeiro acesso</a>
+        }
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "empresa")] private string? EmpresaNoLink { get; set; }
+
+    private bool primeiroAcesso => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("primeiro-acesso");
+    private EmpresaPublica? empresa;
+    private string codigoEmpresa = "", login = "", senha = "", confirmacao = "", ativacao = "";
+    private string? erro;
+    private bool ocupado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Sessao.CarregarAsync())
+        {
+            Nav.NavigateTo("", replace: true);
+            return;
+        }
+        codigoEmpresa = EmpresaNoLink ?? await Sessao.EmpresaLembradaAsync() ?? "";
+        if (codigoEmpresa != "") await BuscarEmpresaAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        erro = null; // ao alternar entre Entrar e Primeiro acesso
+        senha = confirmacao = "";
+    }
+
+    private async Task BuscarEmpresaAsync()
+    {
+        if (string.IsNullOrWhiteSpace(codigoEmpresa)) { erro = "Informe o código da empresa."; return; }
+        ocupado = true; erro = null;
+        var r = await Api.EmpresaAsync(codigoEmpresa);
+        ocupado = false;
+        if (r.Valor is { } e)
+        {
+            empresa = e;
+            await Sessao.LembrarEmpresaAsync(e.Codigo);
+        }
+        else erro = r.Erro;
+    }
+
+    private void TrocarEmpresa()
+    {
+        empresa = null;
+        codigoEmpresa = "";
+        erro = null;
+    }
+
+    private async Task EnviarAsync()
+    {
+        erro = null;
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrEmpty(senha)) { erro = $"Preencha {empresa!.RotuloLogin.ToLower()} e senha."; return; }
+        if (primeiroAcesso && senha != confirmacao) { erro = "As duas senhas não são iguais."; return; }
+
+        ocupado = true;
+        var r = primeiroAcesso
+            ? await Api.AtivarAsync(new PedidoAtivar(empresa!.Codigo, login, ativacao, senha))
+            : await Api.EntrarAsync(new PedidoEntrar(empresa!.Codigo, login, senha));
+        ocupado = false;
+
+        if (r.Valor is { } ok)
+        {
+            await Sessao.EntrarAsync(ok);
+            Nav.NavigateTo("", replace: true);
+        }
+        else erro = r.Erro;
+    }
+}

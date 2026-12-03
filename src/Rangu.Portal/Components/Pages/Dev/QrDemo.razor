@@ -21,7 +21,7 @@ else
             var codigo = CodigoTemporario.Gerar(c.SegredoCodigo, DateTimeOffset.UtcNow);
             <figure>
                 <div class="qr">@((MarkupString)Qr.Svg(CodigoTemporario.ConteudoQr(c.Id, codigo)))</div>
-                <figcaption><strong>@c.Nome</strong><br />Matrícula @c.Matricula · código <span class="codigo">@codigo</span></figcaption>
+                <figcaption><strong>@c.Nome</strong><br />Matrícula @c.Matricula · código <span class="codigo">@codigo</span>@if (c.CodigoAtivacao is not null){<br /><small>Ativação do app: <strong>@c.CodigoAtivacao</strong></small>}</figcaption>
             </figure>
         }
     </div>

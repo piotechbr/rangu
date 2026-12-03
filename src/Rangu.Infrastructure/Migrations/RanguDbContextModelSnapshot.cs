@@ -161,6 +161,13 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("BloqueadoAte")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CodigoAtivacao")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<string>("Cpf")
                         .HasMaxLength(11)
                         .HasColumnType("character varying(11)");
@@ -170,6 +177,9 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("FalhasLogin")
+                        .HasColumnType("integer");
 
                     b.Property<Guid?>("FilialId")
                         .HasColumnType("uuid");
@@ -341,6 +351,11 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<int>("CobrancaColaborador")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -360,6 +375,9 @@ namespace Rangu.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Cnpj")
+                        .IsUnique();
+
+                    b.HasIndex("Codigo")
                         .IsUnique();
 
                     b.ToTable("Empresas");

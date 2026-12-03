@@ -1,0 +1,80 @@
+@page "/historico"
+@inherits PaginaLogada
+
+<PageTitle>Histórico – Rangu</PageTitle>
+
+@if (Pronta)
+{
+    <main class="tela">
+        <h1>Histórico</h1>
+
+        <div class="seletor-mes">
+            <button class="btn btn-outline-secondary" @onclick="() => MudarAsync(-1)">‹ Anterior</button>
+            <strong>@Formato.Mes(ano, mes)</strong>
+            <button class="btn btn-outline-secondary" @onclick="() => MudarAsync(1)" disabled="@EhMesAtual">Próximo ›</button>
+        </div>
+
+        @if (erro is not null)
+        {
+            <div class="alert alert-warning" role="alert">@erro</div>
+        }
+        else if (historico is null)
+        {
+            <p class="apoio">Carregando…</p>
+        }
+        else if (historico.Itens.Count == 0)
+        {
+            <p class="apoio">Nenhuma refeição neste mês.</p>
+        }
+        else
+        {
+            <div class="resumo">
+                <div><span>Refeições</span><strong>@historico.Itens.Count(i => i.Status == "Registrado")</strong></div>
+                <div><span>A empresa pagou</span><strong>@Formato.Reais(historico.TotalSubsidio)</strong></div>
+                @if (historico.TotalDescontar > 0)
+                {
+                    <div><span>Desconto em folha</span><strong>@Formato.Reais(historico.TotalDescontar)</strong></div>
+                }
+            </div>
+            <ul class="lista">
+                @foreach (var i in historico.Itens)
+                {
+                    <li class="@(i.Status == "Registrado" ? "" : "inativo")">
+                        <div>
+                            <strong>@i.Restaurante</strong>
+                            <small>@Formato.DiaHora(i.Quando)@(i.Status == "Registrado" ? "" : $" · {i.Status}")</small>
+                        </div>
+                        <span>@Formato.Reais(i.ValorSubsidio)</span>
+                    </li>
+                }
+            </ul>
+        }
+    </main>
+    <NavegacaoInferior />
+}
+
+@code {
+    private int ano = DateTime.Today.Year, mes = DateTime.Today.Month;
+    private Historico? historico;
+    private string? erro;
+
+    private bool EhMesAtual => ano == DateTime.Today.Year && mes == DateTime.Today.Month;
+
+    protected override Task AoAbrirAsync() => CarregarAsync();
+
+    private async Task MudarAsync(int delta)
+    {
+        var d = new DateTime(ano, mes, 1).AddMonths(delta);
+        (ano, mes) = (d.Year, d.Month);
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        historico = null;
+        erro = null;
+        var r = await Api.HistoricoAsync(ano, mes);
+        historico = r.Valor;
+        erro = r.SemInternet ? "Sem internet. O histórico aparece quando a conexão voltar." : r.Erro;
+    }
+}

@@ -1,0 +1,87 @@
+@page "/"
+@inherits PaginaLogada
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<PageTitle>Meu QR code – Rangu</PageTitle>
+
+@if (Pronta && Sessao.Perfil is { } p)
+{
+    <main class="tela tela-qr">
+        <header class="cartao-pessoa">
+            @if (p.FotoUrl is not null)
+            {
+                <img src="@p.FotoUrl" alt="" class="foto" />
+            }
+            else
+            {
+                <div class="foto iniciais" aria-hidden="true">@Formato.Iniciais(p.Nome)</div>
+            }
+            <div>
+                <h1>@p.Nome</h1>
+                <div>Matrícula @p.Matricula@(p.Setor is null ? "" : $" · {p.Setor}")</div>
+                <div class="apoio">@p.Empresa</div>
+            </div>
+        </header>
+
+        <section class="qr-area" aria-label="QR code para mostrar no restaurante">
+            <div class="qr">@((MarkupString)svg)</div>
+            <div class="codigo-texto" aria-label="Código para digitar">@codigo[..3] @codigo[3..]</div>
+            <div class="validade" role="timer" aria-label="Segundos até o código mudar">
+                <div class="barra" style="width:@(restante * 100 / CodigoTemporario.PassoSegundos)%"></div>
+            </div>
+            <p class="apoio">Mostre ao caixa do restaurante. O código muda a cada minuto.</p>
+        </section>
+
+        <p class="subsidio">A empresa paga até <strong>@Formato.Reais(p.ValorSubsidio)</strong> por dia. Se passar, você paga a diferença no restaurante.</p>
+
+        @if (semInternet)
+        {
+            <p class="aviso-offline">Sem internet: o QR code continua valendo.</p>
+        }
+    </main>
+    <NavegacaoInferior />
+}
+
+@code {
+    private string svg = "", codigo = "000000";
+    private long passoAtual = -1;
+    private int restante;
+    private bool semInternet;
+    private Timer? timer;
+
+    protected override async Task AoAbrirAsync()
+    {
+        Atualizar();
+        timer = new Timer(_ => InvokeAsync(() => { Atualizar(); StateHasChanged(); }), null, 1000, 1000);
+        await JS.InvokeVoidAsync("rangu.manterTelaAcesa");
+
+        // Atualiza dados e o acerto do relógio quando houver internet; sem internet, segue com o que está salvo.
+        var r = await Api.EuAsync();
+        if (r.Valor is { } perfil)
+        {
+            await Sessao.AtualizarPerfilAsync(perfil);
+            passoAtual = -1;
+            Atualizar();
+        }
+        semInternet = r.SemInternet;
+    }
+
+    private void Atualizar()
+    {
+        if (Sessao.Perfil is not { } p) return;
+        var agora = Sessao.Agora;
+        restante = CodigoTemporario.PassoSegundos - (int)(agora.ToUnixTimeSeconds() % CodigoTemporario.PassoSegundos);
+        var passo = CodigoTemporario.Passo(agora);
+        if (passo == passoAtual) return;
+        passoAtual = passo;
+        codigo = CodigoTemporario.Gerar(Convert.FromBase64String(p.Segredo), agora);
+        svg = Qr.Svg(CodigoTemporario.ConteudoQr(p.Id, codigo));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        timer?.Dispose();
+        try { await JS.InvokeVoidAsync("rangu.liberarTela"); } catch (JSDisconnectedException) { }
+    }
+}

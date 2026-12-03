@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<ConsumoService>();
         services.AddScoped<FechamentoService>();
+        services.AddScoped<AcessoColaboradorService>();
         return services;
     }
 }

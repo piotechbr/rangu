@@ -34,6 +34,8 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
             e.Property(x => x.Nome).HasMaxLength(200);
             e.Property(x => x.Cnpj).HasMaxLength(14);
             e.HasIndex(x => x.Cnpj).IsUnique();
+            e.Property(x => x.Codigo).HasMaxLength(40);
+            e.HasIndex(x => x.Codigo).IsUnique();
             e.Property(x => x.ValorSubsidio).HasPrecision(10, 2);
             e.Property(x => x.ValorCobranca).HasPrecision(10, 2);
         });
@@ -51,6 +53,7 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
             e.Property(x => x.Cpf).HasMaxLength(11);
             e.Property(x => x.Usuario).HasMaxLength(100);
             e.Property(x => x.Setor).HasMaxLength(100);
+            e.Property(x => x.CodigoAtivacao).HasMaxLength(8);
             e.HasIndex(x => new { x.EmpresaId, x.Matricula }).IsUnique();
             e.HasIndex(x => new { x.EmpresaId, x.Cpf }).IsUnique().HasFilter("\"Cpf\" IS NOT NULL");
             e.HasIndex(x => new { x.EmpresaId, x.Usuario }).IsUnique().HasFilter("\"Usuario\" IS NOT NULL");
