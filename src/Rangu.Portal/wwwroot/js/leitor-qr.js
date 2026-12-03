@@ -77,3 +77,8 @@ export function parar() {
     estado.stream.getTracks().forEach(t => t.stop());
     estado = null;
 }
+
+// Depois de cada leitura, volta o leitor ao topo para o resultado ficar à vista.
+export function mostrarResultado() {
+    document.querySelector(".leitor")?.scrollTo({ top: 0, behavior: "smooth" });
+}

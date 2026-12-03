@@ -15,7 +15,30 @@ public static class DadosDemo
         await using var scope = sp.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RanguDbContext>();
         await db.Database.MigrateAsync();
-        if (await db.Empresas.AnyAsync()) return;
+        if (!await db.Empresas.AnyAsync()) await CriarEmpresaDemoAsync(scope.ServiceProvider, db);
+        await CriarSegundaEmpresaAsync(db);
+    }
+
+    /// <summary>Segunda empresa conveniada com o mesmo restaurante, para ver o resumo separado por empresa.</summary>
+    private static async Task CriarSegundaEmpresaAsync(RanguDbContext db)
+    {
+        if (await db.Empresas.AnyAsync(e => e.Codigo == "transportes")) return;
+        var restaurante = await db.Restaurantes.FirstAsync(r => r.Cnpj == "22222222000191");
+        var empresa = new Empresa
+        {
+            Nome = "Transportes Rio", Cnpj = "33333333000191", Codigo = "transportes", ValorSubsidio = 22m,
+            TipoLogin = TipoLoginColaborador.Cpf,
+        };
+        db.Empresas.Add(empresa);
+        db.Convenios.Add(new Convenio { EmpresaId = empresa.Id, RestauranteId = restaurante.Id, Inicio = new DateOnly(2026, 1, 1) });
+        db.Colaboradores.AddRange(
+            ComSenha(new Colaborador { EmpresaId = empresa.Id, Nome = "Diego Martins", Matricula = "T-501", Cpf = "11122233344", Setor = "Motoristas" }),
+            ComSenha(new Colaborador { EmpresaId = empresa.Id, Nome = "Elisa Ramos", Matricula = "T-502", Cpf = "55566677788", Setor = "Manutenção" }));
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task CriarEmpresaDemoAsync(IServiceProvider sp, RanguDbContext db)
+    {
 
         var empresa = new Empresa
         {
@@ -32,7 +55,7 @@ public static class DadosDemo
             new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Carla Dias", Matricula = "1003", Setor = "Administrativo" });
         await db.SaveChangesAsync();
 
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+        var users = sp.GetRequiredService<UserManager<Usuario>>();
         await Criar(users, "admin@rangu.local", "Administração Rangu", PerfilUsuario.AdminPlataforma);
         await Criar(users, "empresa@rangu.local", "RH Empresa Demo", PerfilUsuario.Empresa, empresaId: empresa.Id);
         await Criar(users, "restaurante@rangu.local", "Caixa Restaurante Demo", PerfilUsuario.Restaurante, restauranteId: restaurante.Id);

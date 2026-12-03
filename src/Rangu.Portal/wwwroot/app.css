@@ -101,3 +101,46 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
 
 .blazor-error-boundary { background: #b32121; padding: 1rem; color: white; }
 .blazor-error-boundary::after { content: "Ocorreu um erro."; }
+
+/* Resumo do dia por empresa */
+.btn-ler {
+    width: 100%; min-height: 72px; font-size: 1.4rem; font-weight: 700; border-radius: 1rem;
+    display: flex; align-items: center; justify-content: center; gap: .6rem; margin-bottom: 1.25rem;
+}
+.resumo-topo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.resumo-topo h1 { margin: 0; font-size: 1.6rem; }
+.resumo-topo h1 small { color: #6b7280; font-weight: 400; font-size: 1.1rem; }
+.empresa-dia { background: #fff; border-radius: 1rem; margin-bottom: .6rem; overflow: hidden; }
+.empresa-cabecalho {
+    width: 100%; min-height: 60px; display: flex; align-items: center; gap: 1rem; padding: .75rem 1rem;
+    background: none; border: 0; text-align: left; font-size: 1.1rem; color: inherit;
+}
+.empresa-cabecalho:disabled { color: #9ca3af; }
+.empresa-cabecalho .nome { flex: 1; font-weight: 600; }
+.empresa-cabecalho .qtd { font-variant-numeric: tabular-nums; }
+.empresa-cabecalho .seta { color: #6b7280; font-size: .85rem; }
+.empresa-dia.aberta .empresa-cabecalho { border-bottom: 1px solid #f1f1f1; }
+.empresa-dia .lista-hoje { border-radius: 0; }
+
+/* Leitor em tela cheia */
+.leitor { position: fixed; inset: 0; z-index: 900; background: var(--rangu-fundo); overflow-y: auto; }
+.leitor-topo {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    background: var(--rangu-primaria); color: #fff; padding: .5rem 1rem; min-height: 60px; position: sticky; top: 0; z-index: 1;
+}
+.leitor-topo .btn-voltar { min-height: 44px; font-weight: 600; }
+.leitor .leitura { padding: 1rem; max-width: 1200px; margin: 0 auto; }
+.resultado .empresa { font-weight: 600; }
+
+/* Celular: topo compacto; no leitor, resultado em cima e câmera menor (o caixa vê o LIBERADO sem rolar) */
+@media (max-width: 899px) {
+    .topo { gap: .5rem; padding: .4rem .75rem; }
+    .topo .usuario { display: none; }
+    .leitor .leitura { display: flex; flex-direction: column; gap: 1rem; }
+    .leitor .painel-resultado { order: -1; }
+    .leitor .resultado { min-height: 0; padding: 1rem; }
+    .leitor .resultado.vazio { min-height: 64px; }
+    .leitor .resultado .selo { font-size: 1.5rem; }
+    .leitor .resultado .pessoa img, .leitor .resultado .iniciais { width: 72px; height: 72px; font-size: 1.7rem; }
+    .leitor .camera { aspect-ratio: auto; height: 42vh; }
+}
