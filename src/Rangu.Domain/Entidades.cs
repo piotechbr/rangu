@@ -1,0 +1,140 @@
+namespace Rangu.Domain;
+
+public class Empresa
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public required string Nome { get; set; }
+    public required string Cnpj { get; set; }
+    public TipoLoginColaborador TipoLogin { get; set; } = TipoLoginColaborador.Matricula;
+
+    /// <summary>Quanto a empresa cobre por refeição. Acima disso o colaborador paga a diferença ao restaurante, na hora.</summary>
+    public decimal ValorSubsidio { get; set; }
+
+    public TipoCobrancaColaborador CobrancaColaborador { get; set; } = TipoCobrancaColaborador.Nenhuma;
+
+    /// <summary>Valor em reais (ValorFixo) ou percentual 0–100 (Percentual).</summary>
+    public decimal ValorCobranca { get; set; }
+
+    public bool Ativa { get; set; } = true;
+
+    public List<Filial> Filiais { get; set; } = [];
+}
+
+public class Filial
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid EmpresaId { get; set; }
+    public Empresa? Empresa { get; set; }
+    public required string Nome { get; set; }
+    public string? Endereco { get; set; }
+    public bool Ativa { get; set; } = true;
+}
+
+public class Colaborador
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid EmpresaId { get; set; }
+    public Empresa? Empresa { get; set; }
+    public Guid? FilialId { get; set; }
+    public Filial? Filial { get; set; }
+
+    public required string Nome { get; set; }
+    public required string Matricula { get; set; }
+    public string? Cpf { get; set; }
+    public string? Usuario { get; set; }
+    public string? Setor { get; set; }
+    public string? Email { get; set; }
+    public string? FotoUrl { get; set; }
+
+    public string? SenhaHash { get; set; }
+
+    /// <summary>Segredo do código que muda a cada minuto (QR e 6 dígitos). Fica também no celular do colaborador.</summary>
+    public byte[] SegredoCodigo { get; set; } = CodigoTemporario.NovoSegredo();
+
+    public bool Ativo { get; set; } = true;
+}
+
+public class Restaurante
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public required string Nome { get; set; }
+    public required string Cnpj { get; set; }
+    public string? Endereco { get; set; }
+    public string? Telefone { get; set; }
+    public bool Ativo { get; set; } = true;
+}
+
+/// <summary>Contrato entre uma empresa e um restaurante credenciado.</summary>
+public class Convenio
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid EmpresaId { get; set; }
+    public Empresa? Empresa { get; set; }
+    public Guid RestauranteId { get; set; }
+    public Restaurante? Restaurante { get; set; }
+
+    public bool Presencial { get; set; } = true;
+    public bool Delivery { get; set; }
+    public PagadorPlataforma PagadorPlataforma { get; set; } = PagadorPlataforma.Empresa;
+
+    public DateOnly Inicio { get; set; }
+    public DateOnly? Fim { get; set; }
+    public bool Ativo { get; set; } = true;
+
+    public bool VigenteEm(DateOnly data) => Ativo && data >= Inicio && (Fim is null || data <= Fim);
+}
+
+/// <summary>Uso do subsídio: o que antes era a assinatura no caderno do restaurante.</summary>
+public class Consumo
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid EmpresaId { get; set; }
+    public Guid RestauranteId { get; set; }
+    public Restaurante? Restaurante { get; set; }
+    public Guid ColaboradorId { get; set; }
+    public Colaborador? Colaborador { get; set; }
+    public Guid ConvenioId { get; set; }
+
+    public DateTimeOffset RegistradoEm { get; set; }
+
+    /// <summary>Dia do consumo no horário de Brasília. Base da regra de um uso por dia.</summary>
+    public DateOnly Data { get; set; }
+
+    /// <summary>Valor do subsídio que o restaurante vai cobrar da empresa (fixado no momento do uso).</summary>
+    public decimal ValorSubsidio { get; set; }
+
+    /// <summary>Quanto a empresa vai descontar do colaborador na folha (fixado no momento do uso).</summary>
+    public decimal ValorCobradoColaborador { get; set; }
+
+    public OrigemConsumo Origem { get; set; }
+    public StatusConsumo Status { get; set; } = StatusConsumo.Valido;
+    public string? MotivoContestacao { get; set; }
+
+    /// <summary>Usuário do portal do restaurante que leu o QR.</summary>
+    public Guid RegistradoPorId { get; set; }
+
+    public Guid? FechamentoId { get; set; }
+}
+
+/// <summary>Fechamento mensal de uma empresa com um restaurante.</summary>
+public class Fechamento
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid EmpresaId { get; set; }
+    public Empresa? Empresa { get; set; }
+    public Guid RestauranteId { get; set; }
+    public Restaurante? Restaurante { get; set; }
+
+    /// <summary>Primeiro dia do mês de competência.</summary>
+    public DateOnly Competencia { get; set; }
+
+    public int Quantidade { get; set; }
+    public decimal Total { get; set; }
+    public StatusFechamento Status { get; set; } = StatusFechamento.Aberto;
+
+    public DateTimeOffset GeradoEm { get; set; }
+    public DateTimeOffset? AprovadoEm { get; set; }
+    public DateTimeOffset? PagoEm { get; set; }
+
+    public List<Consumo> Consumos { get; set; } = [];
+}

@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Rangu.Api/Rangu.Api.csproj" />
+    <Project Path="src/Rangu.App/Rangu.App.csproj" />
+    <Project Path="src/Rangu.Domain/Rangu.Domain.csproj" />
+    <Project Path="src/Rangu.Infrastructure/Rangu.Infrastructure.csproj" />
+    <Project Path="src/Rangu.Portal/Rangu.Portal.csproj" />
+    <Project Path="src/Rangu.Shared/Rangu.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rangu.Tests/Rangu.Tests.csproj" />
+  </Folder>
+</Solution>

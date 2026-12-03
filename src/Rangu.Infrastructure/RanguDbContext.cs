@@ -1,0 +1,92 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Rangu.Domain;
+
+namespace Rangu.Infrastructure;
+
+/// <summary>Usuário dos portais (restaurante, empresa, administração). Colaboradores não usam esta tabela.</summary>
+public class Usuario : IdentityUser<Guid>
+{
+    public required string Nome { get; set; }
+    public PerfilUsuario Perfil { get; set; }
+    public Guid? EmpresaId { get; set; }
+    public Guid? RestauranteId { get; set; }
+}
+
+public class RanguDbContext(DbContextOptions<RanguDbContext> options)
+    : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>(options)
+{
+    public DbSet<Empresa> Empresas => Set<Empresa>();
+    public DbSet<Filial> Filiais => Set<Filial>();
+    public DbSet<Colaborador> Colaboradores => Set<Colaborador>();
+    public DbSet<Restaurante> Restaurantes => Set<Restaurante>();
+    public DbSet<Convenio> Convenios => Set<Convenio>();
+    public DbSet<Consumo> Consumos => Set<Consumo>();
+    public DbSet<Fechamento> Fechamentos => Set<Fechamento>();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        base.OnModelCreating(b);
+
+        b.Entity<Empresa>(e =>
+        {
+            e.Property(x => x.Nome).HasMaxLength(200);
+            e.Property(x => x.Cnpj).HasMaxLength(14);
+            e.HasIndex(x => x.Cnpj).IsUnique();
+            e.Property(x => x.ValorSubsidio).HasPrecision(10, 2);
+            e.Property(x => x.ValorCobranca).HasPrecision(10, 2);
+        });
+
+        b.Entity<Filial>(e =>
+        {
+            e.Property(x => x.Nome).HasMaxLength(200);
+            e.HasOne(x => x.Empresa).WithMany(x => x.Filiais).HasForeignKey(x => x.EmpresaId);
+        });
+
+        b.Entity<Colaborador>(e =>
+        {
+            e.Property(x => x.Nome).HasMaxLength(200);
+            e.Property(x => x.Matricula).HasMaxLength(50);
+            e.Property(x => x.Cpf).HasMaxLength(11);
+            e.Property(x => x.Usuario).HasMaxLength(100);
+            e.Property(x => x.Setor).HasMaxLength(100);
+            e.HasIndex(x => new { x.EmpresaId, x.Matricula }).IsUnique();
+            e.HasIndex(x => new { x.EmpresaId, x.Cpf }).IsUnique().HasFilter("\"Cpf\" IS NOT NULL");
+            e.HasIndex(x => new { x.EmpresaId, x.Usuario }).IsUnique().HasFilter("\"Usuario\" IS NOT NULL");
+            e.HasIndex(x => x.Matricula);
+        });
+
+        b.Entity<Restaurante>(e =>
+        {
+            e.Property(x => x.Nome).HasMaxLength(200);
+            e.Property(x => x.Cnpj).HasMaxLength(14);
+            e.HasIndex(x => x.Cnpj).IsUnique();
+        });
+
+        b.Entity<Convenio>(e =>
+        {
+            e.HasIndex(x => new { x.EmpresaId, x.RestauranteId });
+        });
+
+        b.Entity<Consumo>(e =>
+        {
+            e.Property(x => x.ValorSubsidio).HasPrecision(10, 2);
+            e.Property(x => x.ValorCobradoColaborador).HasPrecision(10, 2);
+            e.Property(x => x.MotivoContestacao).HasMaxLength(500);
+            // Um uso do subsídio por colaborador por dia (cancelados não contam). Garantido pelo banco.
+            e.HasIndex(x => new { x.ColaboradorId, x.Data }).IsUnique()
+                .HasFilter($"\"Status\" <> {(int)StatusConsumo.Cancelado}");
+            e.HasIndex(x => new { x.EmpresaId, x.RestauranteId, x.Data });
+            e.HasOne(x => x.Colaborador).WithMany().HasForeignKey(x => x.ColaboradorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Restaurante).WithMany().HasForeignKey(x => x.RestauranteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Fechamento>().WithMany(x => x.Consumos).HasForeignKey(x => x.FechamentoId);
+        });
+
+        b.Entity<Fechamento>(e =>
+        {
+            e.Property(x => x.Total).HasPrecision(12, 2);
+            e.HasIndex(x => new { x.EmpresaId, x.RestauranteId, x.Competencia }).IsUnique();
+        });
+    }
+}
