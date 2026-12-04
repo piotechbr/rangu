@@ -7,7 +7,7 @@ services:
     dockerfilePath: ./src/Rangu.Portal/Dockerfile
     dockerContext: .
     region: virginia
-    plan: starter
+    plan: free
     healthCheckPath: /saude
     envVars:
       - key: ConnectionStrings__Rangu
@@ -25,7 +25,7 @@ services:
     dockerfilePath: ./src/Rangu.Api/Dockerfile
     dockerContext: .
     region: virginia
-    plan: starter
+    plan: free
     healthCheckPath: /api/saude
     envVars:
       - key: ConnectionStrings__Rangu
