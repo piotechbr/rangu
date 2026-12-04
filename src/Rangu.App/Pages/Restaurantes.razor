@@ -24,8 +24,13 @@
         }
         else
         {
-            @foreach (var r in restaurantes)
+            @foreach (var (r, i) in restaurantes.Select((x, n) => (x, n)))
             {
+                @if (!r.DaMinhaFilial && (i == 0 || restaurantes[i - 1].DaMinhaFilial))
+                {
+                    <h2 class="outras-cidades">Em outras cidades</h2>
+                    <p class="apoio">O benefício vale no local quando você estiver lá.</p>
+                }
                 <section class="restaurante" aria-label="@r.Nome">
                     <h2>@r.Nome</h2>
                     <div class="modos">
@@ -34,7 +39,7 @@
                     </div>
                     @if (!string.IsNullOrWhiteSpace(r.Endereco))
                     {
-                        <p class="endereco">@r.Endereco</p>
+                        <p class="endereco">@r.Endereco@(r.Cidade == "" ? "" : $" – {r.Cidade}")</p>
                     }
                     <div class="acoes-restaurante">
                         @if (!string.IsNullOrWhiteSpace(r.Endereco))
@@ -69,7 +74,7 @@
 
     // Abre o Google Maps (app ou site) já com a rota até o endereço.
     private static string ComoChegar(RestauranteConveniado r) =>
-        "https://www.google.com/maps/dir/?api=1&destination=" + Uri.EscapeDataString(r.Endereco!);
+        "https://www.google.com/maps/dir/?api=1&destination=" + Uri.EscapeDataString(r.Cidade == "" ? r.Endereco! : $"{r.Endereco}, {r.Cidade}");
 
     private static string SoDigitos(string t) => new(t.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray());
 

@@ -20,6 +20,9 @@ public static class Regras
     public static TimeOnly HoraEmBrasilia(DateTimeOffset instante) =>
         TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(instante, FusoBrasilia).DateTime);
 
+    public static string CidadeUf(string? cidade, string? uf) =>
+        string.IsNullOrWhiteSpace(cidade) ? "" : string.IsNullOrWhiteSpace(uf) ? cidade.Trim() : $"{cidade.Trim()}/{uf.Trim().ToUpperInvariant()}";
+
     public static string Hora(TimeOnly? h) => h is { } v ? v.ToString("HH:mm") : "";
 
     public static DateOnly Competencia(DateOnly data) => new(data.Year, data.Month, 1);

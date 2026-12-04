@@ -1,0 +1,248 @@
+@page "/empresa/restaurantes/novo"
+@page "/empresa/restaurantes/{Id:guid}"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@inject ConvenioService Convenios
+@inject TimeProvider Relogio
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@(Id is null ? "Novo restaurante conveniado" : nome) – Rangu</PageTitle>
+
+<a class="voltar" href="empresa/restaurantes">‹ Voltar para restaurantes</a>
+<h1>@(Id is null ? "Novo restaurante conveniado" : nome)</h1>
+
+@if (mensagem is not null)
+{
+    <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+}
+
+@if (Id is null && etapa == Etapa.Cnpj)
+{
+    <form class="formulario" @onsubmit="BuscarAsync" @onsubmit:preventDefault>
+        <div class="campo">
+            <label class="form-label" for="cnpj">CNPJ do restaurante *</label>
+            <input id="cnpj" class="form-control form-control-lg" @bind="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" />
+            <span class="texto-apoio">Se o restaurante já usa o Rangu (atende outra empresa), aproveitamos o cadastro dele.</span>
+        </div>
+        <div class="acoes-form">
+            <button type="submit" class="btn btn-primary btn-lg">Continuar</button>
+        </div>
+    </form>
+}
+else if (carregado)
+{
+    <form class="formulario" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+        @if (jaExistia && Id is null)
+        {
+            <div class="largo cartao-info">
+                <strong>Este restaurante já usa o Rangu.</strong> Confira os dados e escolha as regras do convênio com a sua empresa.
+            </div>
+        }
+        <h2 class="largo">Restaurante</h2>
+        <div class="campo">
+            <label class="form-label">CNPJ</label>
+            <div class="valor-fixo">@Regras.FormatarCnpj(cnpj)</div>
+        </div>
+        <div class="campo">
+            <label class="form-label" for="nome">Nome *</label>
+            <input id="nome" class="form-control form-control-lg" @bind="nome" maxlength="200" disabled="@SoLeitura" />
+        </div>
+        <div class="campo largo">
+            <label class="form-label" for="endereco">Endereço</label>
+            <input id="endereco" class="form-control form-control-lg" @bind="endereco" maxlength="300" disabled="@SoLeitura"
+                   placeholder="Rua, número - bairro" />
+            <span class="texto-apoio">Aparece no app com o botão "Como chegar".</span>
+        </div>
+        <div class="campo">
+            <label class="form-label" for="cidade">Cidade *</label>
+            <input id="cidade" class="form-control form-control-lg" @bind="cidade" @bind:after="SugerirFiliais" maxlength="120" disabled="@SoLeitura" />
+        </div>
+        <div class="campo">
+            <label class="form-label" for="uf">UF</label>
+            <input id="uf" class="form-control form-control-lg" @bind="uf" maxlength="2" placeholder="SP" style="text-transform: uppercase" disabled="@SoLeitura" />
+        </div>
+        <div class="campo">
+            <label class="form-label" for="telefone">Telefone</label>
+            <input id="telefone" class="form-control form-control-lg" @bind="telefone" inputmode="tel" maxlength="30" disabled="@SoLeitura" />
+        </div>
+
+        <h2 class="largo">Convênio com a sua empresa</h2>
+        <fieldset class="campo largo grupo">
+            <legend class="form-label">O que inclui</legend>
+            <label class="form-check"><input type="checkbox" class="form-check-input" @bind="presencial" /> Comer no local (colaborador mostra o QR code no caixa)</label>
+            <label class="form-check"><input type="checkbox" class="form-check-input" @bind="delivery" /> Entrega (colaborador pede pelo app)</label>
+        </fieldset>
+        <fieldset class="campo largo grupo">
+            <legend class="form-label">Filiais atendidas</legend>
+            <label class="form-check opcao">
+                <input type="radio" class="form-check-input" name="abrang" checked="@todas" @onchange="() => todas = true" /> Todas as filiais
+            </label>
+            <label class="form-check opcao">
+                <input type="radio" class="form-check-input" name="abrang" checked="@(!todas)" @onchange="() => todas = false" /> Só estas:
+            </label>
+            @if (!todas)
+            {
+                <div class="lista-filiais">
+                    @foreach (var fl in filiais)
+                    {
+                        var marcada = escolhidas.Contains(fl.Id);
+                        <label class="form-check">
+                            <input type="checkbox" class="form-check-input" checked="@marcada" @onchange="() => Alternar(fl.Id)" />
+                            @fl.Nome <span class="texto-apoio">@fl.CidadeUf</span>
+                        </label>
+                    }
+                    @if (filiais.Count == 0)
+                    {
+                        <span class="texto-apoio">Nenhuma filial cadastrada. Cadastre em <a href="empresa/filiais">Filiais</a>.</span>
+                    }
+                </div>
+            }
+            <span class="texto-apoio">No local, colaboradores de qualquer filial podem usar (por exemplo, quando viajam). A entrega vai só para as filiais atendidas.</span>
+        </fieldset>
+        <div class="campo">
+            <label class="form-label" for="inicio">Início do convênio</label>
+            <input id="inicio" type="date" class="form-control form-control-lg" @bind="inicio" />
+        </div>
+
+        <div class="acoes-form">
+            <button type="submit" class="btn btn-primary btn-lg" disabled="@salvando">@(Id is null ? "Cadastrar convênio" : "Salvar")</button>
+            @if (Id is null)
+            {
+                <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="() => etapa = Etapa.Cnpj">Trocar CNPJ</button>
+            }
+        </div>
+    </form>
+
+    @if (Id is { } convenioId)
+    {
+        <section class="bloco">
+            <h2>Situação</h2>
+            <p>
+                <span class="etiqueta @(ativo ? "verde" : "cinza")">@(ativo ? "Convênio ativo" : "Convênio encerrado")</span>
+                <button class="btn btn-outline-secondary ms-2" @onclick="AlternarAtivoAsync">@(ativo ? "Encerrar convênio" : "Reativar convênio")</button>
+            </p>
+        </section>
+
+        @if (podeGerenciarAcessos)
+        {
+            <UsuariosPortal Perfil="PerfilUsuario.Restaurante" RestauranteId="restauranteId" Titulo="Acessos do caixa do restaurante" />
+        }
+        else
+        {
+            <section class="bloco">
+                <h2>Acessos do caixa</h2>
+                <p class="texto-apoio">Este restaurante atende outras empresas, então os acessos do caixa são cuidados pelo próprio restaurante ou pela administração do Rangu.</p>
+            </section>
+        }
+    }
+}
+
+@code {
+    private enum Etapa { Cnpj, Dados }
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private Etapa etapa = Etapa.Cnpj;
+    private bool carregado, jaExistia, presencial = true, delivery, todas = true, ativo = true, sucesso, salvando, podeGerenciarAcessos;
+    private string cnpj = "", nome = "", cidade = "";
+    private string? endereco, uf, telefone, mensagem;
+    private DateOnly inicio;
+    private Guid restauranteId;
+    private List<Filial> filiais = [];
+    private HashSet<Guid> escolhidas = [];
+
+    // Ao ligar um restaurante que já existe, os dados dele ficam como estão (dá para editar depois).
+    private bool SoLeitura => Id is null && jaExistia;
+
+    protected override async Task CarregarAsync()
+    {
+        mensagem = null;
+        inicio = Regras.DataEmBrasilia(Relogio.GetUtcNow());
+        await using var db = await Banco.CreateDbContextAsync();
+        filiais = (await db.Filiais.AsNoTracking().Where(f => f.EmpresaId == EmpresaId && f.Ativa).ToListAsync())
+            .OrderBy(f => f.Nome, StringComparer.Create(Regras.PtBr, true)).ToList();
+        if (Id is not { } id) return;
+
+        var c = await db.Convenios.AsNoTracking().Include(x => x.Restaurante).Include(x => x.Filiais)
+            .FirstOrDefaultAsync(x => x.Id == id && x.EmpresaId == EmpresaId);
+        if (c is null) { Nav.NavigateTo("empresa/restaurantes"); return; }
+        var r = c.Restaurante!;
+        restauranteId = r.Id;
+        (cnpj, nome, endereco, cidade, uf, telefone) = (r.Cnpj, r.Nome, r.Endereco, r.Cidade, r.Uf, r.Telefone);
+        (presencial, delivery, inicio, ativo) = (c.Presencial, c.Delivery, c.Inicio, c.Ativo);
+        escolhidas = c.Filiais.Select(f => f.FilialId).ToHashSet();
+        todas = escolhidas.Count == 0;
+        podeGerenciarAcessos = await Convenios.PodeGerenciarAcessosAsync(EmpresaId, r.Id);
+        carregado = true;
+    }
+
+    private async Task BuscarAsync()
+    {
+        mensagem = null;
+        if (Regras.SoDigitos(cnpj).Length != 14) { Falhar("O CNPJ precisa ter 14 dígitos."); return; }
+        var achado = await Convenios.BuscarPorCnpjAsync(EmpresaId, cnpj);
+        if (achado?.ConvenioDaEmpresa is { } existente)
+        {
+            Nav.NavigateTo($"empresa/restaurantes/{existente.Id}");
+            return;
+        }
+        jaExistia = achado is not null;
+        if (achado?.Restaurante is { } r)
+            (nome, endereco, cidade, uf, telefone) = (r.Nome, r.Endereco, r.Cidade, r.Uf, r.Telefone);
+        else
+            (nome, endereco, cidade, uf, telefone) = ("", null, "", null, null);
+        SugerirFiliais();
+        etapa = Etapa.Dados;
+        carregado = true;
+    }
+
+    // Convênio novo: já marca as filiais da mesma cidade do restaurante.
+    private void SugerirFiliais()
+    {
+        if (Id is not null || cidade.Trim() == "") return;
+        var mesmas = filiais.Where(f => f.Cidade.Trim().Equals(cidade.Trim(), StringComparison.CurrentCultureIgnoreCase)).Select(f => f.Id).ToHashSet();
+        if (mesmas.Count > 0 && mesmas.Count < filiais.Count) (todas, escolhidas) = (false, mesmas);
+    }
+
+    private void Alternar(Guid id)
+    {
+        if (!escolhidas.Remove(id)) escolhidas.Add(id);
+    }
+
+    private async Task SalvarAsync()
+    {
+        mensagem = null;
+        if (!todas && escolhidas.Count == 0) { Falhar("Escolha pelo menos uma filial, ou marque \"Todas as filiais\"."); return; }
+        var dados = new DadosRestaurante(nome, cnpj, endereco, cidade, uf, telefone);
+        var conv = new DadosConvenio(presencial, delivery, todas ? [] : escolhidas.ToList(), inicio);
+        salvando = true;
+        try
+        {
+            if (Id is { } id)
+            {
+                if (await Convenios.SalvarAsync(EmpresaId, id, dados, conv) is { } erro) { Falhar(erro); return; }
+                await CarregarAsync();
+                (sucesso, mensagem) = (true, "Salvo.");
+            }
+            else
+            {
+                var (novo, erro) = await Convenios.CadastrarAsync(EmpresaId, dados, conv);
+                if (erro is not null) { Falhar(erro); return; }
+                Nav.NavigateTo($"empresa/restaurantes/{novo}");
+            }
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private async Task AlternarAtivoAsync()
+    {
+        await Convenios.AtivarAsync(EmpresaId, Id!.Value, !ativo, Regras.DataEmBrasilia(Relogio.GetUtcNow()));
+        await CarregarAsync();
+        (sucesso, mensagem) = (true, ativo ? "Convênio reativado." : "Convênio encerrado. Os colaboradores não podem mais usar o benefício neste restaurante.");
+    }
+
+    private void Falhar(string erro) => (sucesso, mensagem) = (false, erro);
+}

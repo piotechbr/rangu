@@ -43,6 +43,10 @@ public record RestauranteConveniado(
     string Nome,
     string? Endereco,
     string? Telefone,
+    // "Campinas/SP"
+    string Cidade,
+    // Se o convênio atende a filial do colaborador (aparece primeiro e é o único que entrega para ele).
+    bool DaMinhaFilial,
     bool Presencial,
     bool Delivery,
     // Horário limite para pedir e cancelar a entrega ("10:30"). Vazio = o restaurante não recebe pedidos.

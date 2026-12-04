@@ -67,29 +67,13 @@
         <p class="texto-apoio">As mudanças valem para as próximas refeições. As já registradas mantêm os valores do dia.</p>
     </form>
 
-    <h2>Filiais</h2>
-    <ul class="lista-simples">
-        @foreach (var fl in filiais)
-        {
-            <li>
-                <span class="@(fl.Ativa ? "" : "riscado")">@fl.Nome</span>
-                <button class="btn btn-link" @onclick="() => AlternarFilialAsync(fl.Id)">@(fl.Ativa ? "Desativar" : "Reativar")</button>
-            </li>
-        }
-    </ul>
-    <form class="linha-form" @onsubmit="AdicionarFilialAsync" @onsubmit:preventDefault>
-        <input class="form-control form-control-lg" placeholder="Nome da nova filial" @bind="novaFilial" aria-label="Nome da nova filial" />
-        <button type="submit" class="btn btn-outline-primary btn-lg">Adicionar filial</button>
-    </form>
 }
 
 @code {
     private Empresa? empresa;
-    private List<Filial> filiais = [];
     private decimal subsidio, valorCobranca;
     private TipoCobrancaColaborador cobranca;
     private TipoLoginColaborador tipoLogin;
-    private string novaFilial = "";
     private string? mensagem, faltandoParaLogin;
     private bool sucesso;
 
@@ -97,7 +81,6 @@
     {
         await using var db = await Banco.CreateDbContextAsync();
         empresa = await db.Empresas.AsNoTracking().FirstAsync(e => e.Id == EmpresaId);
-        filiais = await db.Filiais.Where(f => f.EmpresaId == EmpresaId).OrderBy(f => f.Nome).ToListAsync();
         subsidio = empresa.ValorSubsidio;
         cobranca = empresa.CobrancaColaborador;
         valorCobranca = empresa.ValorCobranca;
@@ -139,26 +122,7 @@
         mensagem = "Regras salvas.";
     }
 
-    private async Task AdicionarFilialAsync()
-    {
-        var nome = novaFilial.Trim();
-        if (nome == "") return;
-        if (filiais.Any(f => f.Nome.Equals(nome, StringComparison.OrdinalIgnoreCase))) { Falhar("Já existe uma filial com este nome."); return; }
-        await using var db = await Banco.CreateDbContextAsync();
-        db.Filiais.Add(new Filial { EmpresaId = EmpresaId, Nome = nome });
-        await db.SaveChangesAsync();
-        novaFilial = "";
-        await CarregarAsync();
-    }
 
-    private async Task AlternarFilialAsync(Guid id)
-    {
-        await using var db = await Banco.CreateDbContextAsync();
-        var f = await db.Filiais.FirstAsync(x => x.Id == id && x.EmpresaId == EmpresaId);
-        f.Ativa = !f.Ativa;
-        await db.SaveChangesAsync();
-        await CarregarAsync();
-    }
 
     private void Falhar(string erro)
     {

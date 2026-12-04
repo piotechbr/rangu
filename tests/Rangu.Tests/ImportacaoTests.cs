@@ -95,6 +95,33 @@ public class ImportacaoTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     }
 
     [Fact]
+    public async Task Empresa_sem_filial_nao_importa_e_filial_em_branco_so_com_uma_filial()
+    {
+        var s = Random.Shared.NextInt64(10_000_000_000_000, 99_999_999_999_999).ToString();
+        var e = new Empresa { Nome = "Sem filial", Cnpj = s, Codigo = "s" + s, ValorSubsidio = 20 };
+        await using (var db = pg.NovoContexto())
+        {
+            db.Empresas.Add(e);
+            await db.SaveChangesAsync();
+        }
+        var linhas = new object?[][] { ["Nome", "Matrícula", "Filial"], ["Maria", "20", null] };
+
+        await using (var db = pg.NovoContexto())
+            Assert.Contains("Cadastre as filiais", (await new ImportacaoColaboradores(db).AnalisarAsync(e.Id, Planilha(linhas))).ErroGeral);
+
+        await using (var db = pg.NovoContexto())
+        {
+            db.Filiais.AddRange(new Filial { EmpresaId = e.Id, Nome = "Matriz" }, new Filial { EmpresaId = e.Id, Nome = "Campinas" });
+            await db.SaveChangesAsync();
+        }
+        await using (var db = pg.NovoContexto())
+        {
+            var analise = await new ImportacaoColaboradores(db).AnalisarAsync(e.Id, Planilha(linhas));
+            Assert.Equal("Falta a filial.", analise.Linhas.Single().Erro);
+        }
+    }
+
+    [Fact]
     public async Task Planilha_sem_cabecalho_da_erro_claro()
     {
         var e = await EmpresaAsync();

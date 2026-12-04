@@ -1,0 +1,65 @@
+@page "/empresa/restaurantes"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Restaurantes conveniados – Rangu</PageTitle>
+
+<div class="titulo-pagina">
+    <h1>Restaurantes conveniados</h1>
+    <a class="btn btn-primary btn-lg" href="empresa/restaurantes/novo">+ Restaurante conveniado</a>
+</div>
+<p class="texto-apoio">
+    No local, o colaborador usa o benefício em qualquer restaurante da lista (inclusive de outra cidade, quando estiver lá).
+    A entrega é só para as filiais que o convênio atende.
+</p>
+
+@if (linhas.Count == 0)
+{
+    <p class="vazio">Nenhum restaurante conveniado. Comece por "+ Restaurante conveniado".</p>
+}
+else
+{
+    @foreach (var cidade in linhas.GroupBy(l => l.Cidade))
+    {
+        <section class="bloco">
+            <h2>@(cidade.Key == "" ? "Sem cidade" : cidade.Key)</h2>
+            <table class="table tabela">
+                <thead><tr><th>Restaurante</th><th>Atende</th><th>Como</th><th>Situação</th></tr></thead>
+                <tbody>
+                    @foreach (var l in cidade)
+                    {
+                        <tr class="@(l.Ativo ? "" : "inativo")">
+                            <td><a href="empresa/restaurantes/@l.ConvenioId"><strong>@l.Restaurante</strong></a><div class="texto-apoio">@l.Endereco</div></td>
+                            <td>@l.Filiais</td>
+                            <td>@l.Como</td>
+                            <td><span class="etiqueta @(l.Ativo ? "verde" : "cinza")">@(l.Ativo ? "ativo" : "encerrado")</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+}
+
+@code {
+    private sealed record Linha(Guid ConvenioId, string Restaurante, string? Endereco, string Cidade, string Filiais, string Como, bool Ativo);
+
+    private List<Linha> linhas = [];
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var convenios = await db.Convenios.AsNoTracking()
+            .Include(c => c.Restaurante).Include(c => c.Filiais).ThenInclude(f => f.Filial)
+            .Where(c => c.EmpresaId == EmpresaId).ToListAsync();
+        var texto = StringComparer.Create(Regras.PtBr, true);
+        linhas = convenios
+            .Select(c => new Linha(c.Id, c.Restaurante!.Nome, c.Restaurante.Endereco, c.Restaurante.CidadeUf,
+                c.Filiais.Count == 0 ? "Todas as filiais" : string.Join(", ", c.Filiais.Select(f => f.Filial!.Nome).Order(texto)),
+                string.Join(" e ", new[] { c.Presencial ? "no local" : null, c.Delivery ? "entrega" : null }.OfType<string>()),
+                c.Ativo))
+            .OrderBy(l => l.Cidade == "").ThenBy(l => l.Cidade, texto).ThenBy(l => !l.Ativo).ThenBy(l => l.Restaurante, texto)
+            .ToList();
+    }
+}

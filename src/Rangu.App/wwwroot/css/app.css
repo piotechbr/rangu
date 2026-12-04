@@ -218,3 +218,4 @@ code {
 .voltar-folha { padding-left: 0; font-weight: 600; min-height: 44px; text-decoration: none; }
 .foto-folha { width: 100%; max-height: 38vh; object-fit: cover; border-radius: 1rem; display: block; }
 .contador { text-align: right; margin-bottom: .5rem; }
+.outras-cidades { margin: 1.75rem 0 .15rem; font-size: 1.05rem; color: #6b5f55; text-transform: uppercase; letter-spacing: .04em; }

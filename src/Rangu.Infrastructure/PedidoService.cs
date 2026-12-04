@@ -40,11 +40,15 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         if (prato is null || prato.Restaurante is not { Ativo: true } restaurante)
             return ResultadoPedido.Falha("Prato não encontrado.");
 
-        var convenio = (await db.Convenios
+        var convenios = (await db.Convenios.Include(v => v.Filiais)
                 .Where(v => v.EmpresaId == empresa.Id && v.RestauranteId == restaurante.Id && v.Delivery).ToListAsync(ct))
-            .FirstOrDefault(v => v.VigenteEm(hoje));
-        if (convenio is null || restaurante.PedidosAte is null)
+            .Where(v => v.VigenteEm(hoje)).ToList();
+        if (convenios.Count == 0 || restaurante.PedidosAte is null)
             return ResultadoPedido.Falha($"{restaurante.Nome} não faz entrega para a {empresa.Nome}.");
+        // A entrega vai para a filial do colaborador: só vale se o convênio atende essa filial.
+        var convenio = convenios.FirstOrDefault(v => v.AtendeFilial(colaborador.FilialId));
+        if (convenio is null)
+            return ResultadoPedido.Falha($"{restaurante.Nome} não entrega na sua filial. No local, o benefício vale normalmente.");
         if (Regras.HoraEmBrasilia(agora) > restaurante.PedidosAte)
             return ResultadoPedido.Falha($"Os pedidos de hoje em {restaurante.Nome} encerraram às {Regras.Hora(restaurante.PedidosAte)}.");
 

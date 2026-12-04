@@ -59,6 +59,9 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
         b.Entity<Filial>(e =>
         {
             e.Property(x => x.Nome).HasMaxLength(200);
+            e.Property(x => x.Endereco).HasMaxLength(300);
+            e.Property(x => x.Cidade).HasMaxLength(120);
+            e.Property(x => x.Uf).HasMaxLength(2);
             e.HasOne(x => x.Empresa).WithMany(x => x.Filiais).HasForeignKey(x => x.EmpresaId);
         });
 
@@ -81,11 +84,21 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
             e.Property(x => x.Nome).HasMaxLength(200);
             e.Property(x => x.Cnpj).HasMaxLength(14);
             e.HasIndex(x => x.Cnpj).IsUnique();
+            e.Property(x => x.Cidade).HasMaxLength(120);
+            e.Property(x => x.Uf).HasMaxLength(2);
+            e.HasOne<Empresa>().WithMany().HasForeignKey(x => x.CriadoPorEmpresaId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<Convenio>(e =>
         {
             e.HasIndex(x => new { x.EmpresaId, x.RestauranteId });
+        });
+
+        b.Entity<ConvenioFilial>(e =>
+        {
+            e.HasKey(x => new { x.ConvenioId, x.FilialId });
+            e.HasOne<Convenio>().WithMany(x => x.Filiais).HasForeignKey(x => x.ConvenioId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Filial).WithMany().HasForeignKey(x => x.FilialId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Consumo>(e =>

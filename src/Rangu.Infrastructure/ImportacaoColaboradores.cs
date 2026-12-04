@@ -75,7 +75,11 @@ public class ImportacaoColaboradores(RanguDbContext db)
         var empresa = await db.Empresas.FirstAsync(e => e.Id == empresaId, ct);
         var existentes = await db.Colaboradores.Where(c => c.EmpresaId == empresaId).ToListAsync(ct);
         var porMatricula = existentes.ToDictionary(c => c.Matricula);
-        var filiais = await db.Filiais.Where(f => f.EmpresaId == empresaId).Select(f => f.Nome).ToListAsync(ct);
+        var filiais = await db.Filiais.Where(f => f.EmpresaId == empresaId && f.Ativa).Select(f => new { f.Id, f.Nome }).ToListAsync(ct);
+        if (filiais.Count == 0)
+            return new AnaliseImportacao([], "Cadastre as filiais da empresa antes de importar (menu Filiais). A filial é obrigatória.");
+        // Com uma filial só, a coluna pode ficar vazia.
+        var filialUnica = filiais.Count == 1 ? filiais[0].Nome : null;
 
         var vistasMatricula = new HashSet<string>();
         var vistosCpf = new HashSet<string>();
@@ -91,6 +95,8 @@ public class ImportacaoColaboradores(RanguDbContext db)
             var cpf = V("cpf") is { } c ? Regras.SoDigitos(c) : null;
             var setor = V("setor");
             var filial = V("filial");
+            var filialAtual = porMatricula.TryGetValue(matricula, out var ja) ? filiais.FirstOrDefault(f => f.Id == ja.FilialId)?.Nome : null;
+            filial ??= filialAtual ?? filialUnica;
             var email = V("e-mail") ?? V("email");
             var usuario = V("usuario")?.ToLowerInvariant();
 
@@ -105,13 +111,14 @@ public class ImportacaoColaboradores(RanguDbContext db)
             else if (cpf is not null && existentes.Any(x => x.Cpf == cpf && x.Matricula != matricula)) erro = "CPF já cadastrado para outra matrícula.";
             else if (empresa.TipoLogin == TipoLoginColaborador.Cpf && cpf is null) erro = "Esta empresa entra pelo CPF: o CPF é obrigatório.";
             else if (empresa.TipoLogin == TipoLoginColaborador.Usuario && usuario is null) erro = "Esta empresa entra por usuário: a coluna Usuário é obrigatória.";
-            else if (filial is not null && !filiais.Contains(filial, StringComparer.OrdinalIgnoreCase)) erro = $"Filial \"{filial}\" não cadastrada.";
+            else if (filial is null) erro = "Falta a filial.";
+            else if (!filiais.Any(f => f.Nome.Equals(filial, StringComparison.OrdinalIgnoreCase))) erro = $"Filial \"{filial}\" não cadastrada.";
 
             AcaoImportacao acao;
             if (erro is not null) acao = AcaoImportacao.Erro;
             else if (!porMatricula.TryGetValue(matricula, out var atual)) acao = AcaoImportacao.Criar;
             else acao = atual.Nome == nome && atual.Cpf == (cpf ?? atual.Cpf) && atual.Setor == (setor ?? atual.Setor)
-                        && atual.Email == (email ?? atual.Email) && atual.Usuario == (usuario ?? atual.Usuario) && atual.Ativo && filial is null
+                        && atual.Email == (email ?? atual.Email) && atual.Usuario == (usuario ?? atual.Usuario) && atual.Ativo && string.Equals(filial, filialAtual, StringComparison.OrdinalIgnoreCase)
                 ? AcaoImportacao.SemMudanca
                 : AcaoImportacao.Atualizar;
 

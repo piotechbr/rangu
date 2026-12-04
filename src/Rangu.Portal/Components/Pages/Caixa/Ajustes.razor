@@ -16,8 +16,16 @@
     <div class="campo largo">
         <label class="form-label" for="endereco">Endereço</label>
         <input id="endereco" class="form-control form-control-lg" @bind="endereco" maxlength="300"
-               placeholder="Rua, número - bairro, cidade - UF" />
+               placeholder="Rua, número - bairro" />
         <span class="texto-apoio">Aparece no app com o botão "Como chegar" (abre o mapa).</span>
+    </div>
+    <div class="campo">
+        <label class="form-label" for="cidade">Cidade *</label>
+        <input id="cidade" class="form-control form-control-lg" @bind="cidade" maxlength="120" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="uf">UF</label>
+        <input id="uf" class="form-control form-control-lg" @bind="uf" maxlength="2" placeholder="SP" style="text-transform: uppercase" />
     </div>
     <div class="campo">
         <label class="form-label" for="telefone">Telefone</label>
@@ -55,7 +63,8 @@
 </form>
 
 @code {
-    private string? endereco, telefone, mensagem;
+    private string? endereco, telefone, uf, mensagem;
+    private string cidade = "";
     private bool recebePedidos, sucesso;
     private TimeOnly pedidosAte = new(10, 30), cancelamentosAte = new(10, 30), entregaAs = new(12, 0);
 
@@ -63,7 +72,7 @@
     {
         await using var db = await Banco.CreateDbContextAsync();
         var r = await db.Restaurantes.AsNoTracking().FirstAsync(x => x.Id == RestauranteId);
-        (endereco, telefone) = (r.Endereco, r.Telefone);
+        (endereco, telefone, cidade, uf) = (r.Endereco, r.Telefone, r.Cidade, r.Uf);
         recebePedidos = r.PedidosAte is not null;
         pedidosAte = r.PedidosAte ?? pedidosAte;
         cancelamentosAte = r.LimiteCancelamento ?? pedidosAte;
@@ -72,6 +81,8 @@
 
     private async Task SalvarAsync()
     {
+        if (cidade.Trim() == "") { (sucesso, mensagem) = (false, "Informe a cidade."); return; }
+        if (uf is { Length: > 0 } u && u.Trim().Length != 2) { (sucesso, mensagem) = (false, "Use a sigla do estado (ex.: SP)."); return; }
         if (recebePedidos && (entregaAs < pedidosAte || entregaAs < cancelamentosAte))
         {
             (sucesso, mensagem) = (false, "O horário de entrega precisa ser depois dos limites de pedido e de cancelamento.");
@@ -81,6 +92,8 @@
         var r = await db.Restaurantes.FirstAsync(x => x.Id == RestauranteId);
         r.Endereco = string.IsNullOrWhiteSpace(endereco) ? null : endereco.Trim();
         r.Telefone = string.IsNullOrWhiteSpace(telefone) ? null : telefone.Trim();
+        r.Cidade = cidade.Trim();
+        r.Uf = string.IsNullOrWhiteSpace(uf) ? null : uf.Trim().ToUpperInvariant();
         r.PedidosAte = recebePedidos ? pedidosAte : null;
         r.CancelamentosAte = recebePedidos ? cancelamentosAte : null;
         r.EntregaAs = recebePedidos ? entregaAs : null;

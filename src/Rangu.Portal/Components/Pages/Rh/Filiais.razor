@@ -1,0 +1,132 @@
+@page "/empresa/filiais"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Filiais – Rangu</PageTitle>
+
+<h1>Filiais</h1>
+<p class="texto-apoio">Todo colaborador pertence a uma filial. Os restaurantes conveniados são ligados às filiais (cidades) que atendem.</p>
+
+@if (mensagem is not null)
+{
+    <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+}
+
+@if (filiais.Count > 0)
+{
+    <table class="table tabela">
+        <thead><tr><th>Filial</th><th>Cidade</th><th>Endereço</th><th class="num">Colaboradores</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var fl in filiais)
+            {
+                <tr class="@(fl.Ativa ? "" : "inativo")">
+                    <td><strong>@fl.Nome</strong>@if (!fl.Ativa) { <span class="etiqueta cinza">desativada</span> }</td>
+                    <td>@(fl.CidadeUf == "" ? "—" : fl.CidadeUf)</td>
+                    <td>@fl.Endereco</td>
+                    <td class="num">@pessoas.GetValueOrDefault(fl.Id)</td>
+                    <td class="acoes-tabela">
+                        <button class="btn btn-outline-secondary" @onclick="() => Editar(fl)">Editar</button>
+                        <button class="btn btn-link" @onclick="() => AlternarAsync(fl)">@(fl.Ativa ? "Desativar" : "Reativar")</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h2>@(editando is null ? "Nova filial" : $"Editar {editando.Nome}")</h2>
+<form class="formulario" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+    <div class="campo">
+        <label class="form-label" for="nome">Nome *</label>
+        <input id="nome" class="form-control form-control-lg" @bind="nome" maxlength="200" placeholder="Ex.: Matriz, Fábrica Campinas" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="cidade">Cidade *</label>
+        <input id="cidade" class="form-control form-control-lg" @bind="cidade" maxlength="120" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="uf">UF</label>
+        <input id="uf" class="form-control form-control-lg" @bind="uf" maxlength="2" placeholder="SP" style="text-transform: uppercase" />
+    </div>
+    <div class="campo largo">
+        <label class="form-label" for="endereco">Endereço (para a entrega)</label>
+        <input id="endereco" class="form-control form-control-lg" @bind="endereco" maxlength="300" />
+    </div>
+    <div class="acoes-form">
+        <button type="submit" class="btn btn-primary btn-lg">@(editando is null ? "Adicionar filial" : "Salvar")</button>
+        @if (editando is not null)
+        {
+            <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="Limpar">Cancelar edição</button>
+        }
+    </div>
+</form>
+
+@code {
+    private List<Filial> filiais = [];
+    private Dictionary<Guid, int> pessoas = [];
+    private Filial? editando;
+    private string nome = "", cidade = "";
+    private string? uf, endereco, mensagem;
+    private bool sucesso;
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        filiais = (await db.Filiais.AsNoTracking().Where(f => f.EmpresaId == EmpresaId).ToListAsync())
+            .OrderBy(f => !f.Ativa).ThenBy(f => f.Nome, StringComparer.Create(Regras.PtBr, true)).ToList();
+        pessoas = await db.Colaboradores.Where(c => c.EmpresaId == EmpresaId && c.Ativo && c.FilialId != null)
+            .GroupBy(c => c.FilialId!.Value).ToDictionaryAsync(g => g.Key, g => g.Count());
+    }
+
+    private void Editar(Filial f)
+    {
+        editando = f;
+        (nome, cidade, uf, endereco, mensagem) = (f.Nome, f.Cidade, f.Uf, f.Endereco, null);
+    }
+
+    private void Limpar()
+    {
+        editando = null;
+        (nome, cidade, uf, endereco) = ("", "", null, null);
+    }
+
+    private async Task SalvarAsync()
+    {
+        var n = nome.Trim();
+        if (n == "") { Falhar("Informe o nome da filial."); return; }
+        if (cidade.Trim() == "") { Falhar("Informe a cidade."); return; }
+        if (uf is { Length: > 0 } u && u.Trim().Length != 2) { Falhar("Use a sigla do estado (ex.: SP)."); return; }
+        if (filiais.Any(f => f.Id != editando?.Id && f.Nome.Equals(n, StringComparison.OrdinalIgnoreCase))) { Falhar("Já existe uma filial com este nome."); return; }
+
+        await using var db = await Banco.CreateDbContextAsync();
+        Filial filial;
+        if (editando is null) db.Filiais.Add(filial = new Filial { EmpresaId = EmpresaId, Nome = "" });
+        else filial = await db.Filiais.FirstAsync(x => x.Id == editando.Id && x.EmpresaId == EmpresaId);
+        filial.Nome = n;
+        filial.Cidade = cidade.Trim();
+        filial.Uf = string.IsNullOrWhiteSpace(uf) ? null : uf.Trim().ToUpperInvariant();
+        filial.Endereco = string.IsNullOrWhiteSpace(endereco) ? null : endereco.Trim();
+        await db.SaveChangesAsync();
+        (sucesso, mensagem) = (true, editando is null ? $"Filial {n} adicionada." : "Filial salva.");
+        Limpar();
+        await CarregarAsync();
+    }
+
+    private async Task AlternarAsync(Filial f)
+    {
+        if (f.Ativa && pessoas.GetValueOrDefault(f.Id) > 0)
+        {
+            Falhar($"A filial {f.Nome} tem colaboradores ativos. Mude-os de filial antes de desativar.");
+            return;
+        }
+        await using var db = await Banco.CreateDbContextAsync();
+        var x = await db.Filiais.FirstAsync(y => y.Id == f.Id && y.EmpresaId == EmpresaId);
+        x.Ativa = !x.Ativa;
+        await db.SaveChangesAsync();
+        mensagem = null;
+        await CarregarAsync();
+    }
+
+    private void Falhar(string erro) => (sucesso, mensagem) = (false, erro);
+}

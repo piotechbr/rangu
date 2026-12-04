@@ -24,8 +24,9 @@ public static class DadosDemo
     private static async Task CriarCardapioDemoAsync(RanguDbContext db)
     {
         var r = await db.Restaurantes.FirstAsync(x => x.Cnpj == "22222222000191");
+        if (r.Cidade == "") { (r.Cidade, r.Uf) = ("São Paulo", "SP"); await db.SaveChangesAsync(); }
         if (await db.Pratos.AnyAsync(p => p.RestauranteId == r.Id)) return;
-        r.Endereco ??= "Av. Paulista, 1000 - Bela Vista, São Paulo - SP";
+        r.Endereco ??= "Av. Paulista, 1000 - Bela Vista";
         r.Telefone ??= "(11) 3333-4444";
         var doDia = new Prato
         {
@@ -58,9 +59,11 @@ public static class DadosDemo
         };
         db.Empresas.Add(empresa);
         db.Convenios.Add(new Convenio { EmpresaId = empresa.Id, RestauranteId = restaurante.Id, Inicio = new DateOnly(2026, 1, 1) });
+        var filialRio = new Filial { EmpresaId = empresa.Id, Nome = "Rio de Janeiro", Cidade = "Rio de Janeiro", Uf = "RJ" };
+        db.Filiais.Add(filialRio);
         db.Colaboradores.AddRange(
-            ComSenha(new Colaborador { EmpresaId = empresa.Id, Nome = "Diego Martins", Matricula = "T-501", Cpf = "11122233344", Setor = "Motoristas" }),
-            ComSenha(new Colaborador { EmpresaId = empresa.Id, Nome = "Elisa Ramos", Matricula = "T-502", Cpf = "55566677788", Setor = "Manutenção" }));
+            ComSenha(new Colaborador { EmpresaId = empresa.Id, FilialId = filialRio.Id, Nome = "Diego Martins", Matricula = "T-501", Cpf = "11122233344", Setor = "Motoristas" }),
+            ComSenha(new Colaborador { EmpresaId = empresa.Id, FilialId = filialRio.Id, Nome = "Elisa Ramos", Matricula = "T-502", Cpf = "55566677788", Setor = "Manutenção" }));
         await db.SaveChangesAsync();
     }
 
@@ -72,10 +75,10 @@ public static class DadosDemo
             Nome = "Empresa Demo", Cnpj = "11111111000191", Codigo = "demo", ValorSubsidio = 25m,
             CobrancaColaborador = TipoCobrancaColaborador.Percentual, ValorCobranca = 20,
         };
-        var filial = new Filial { EmpresaId = empresa.Id, Nome = "Matriz" };
-        var restaurante = new Restaurante { Nome = "Restaurante Demo", Cnpj = "22222222000191" };
+        var filial = new Filial { EmpresaId = empresa.Id, Nome = "Matriz", Cidade = "São Paulo", Uf = "SP" };
+        var restaurante = new Restaurante { Nome = "Restaurante Demo", Cnpj = "22222222000191", Cidade = "São Paulo", Uf = "SP" };
         db.AddRange(empresa, filial, restaurante);
-        db.Convenios.Add(new Convenio { EmpresaId = empresa.Id, RestauranteId = restaurante.Id, Inicio = new DateOnly(2026, 1, 1) });
+        db.Convenios.Add(new Convenio { EmpresaId = empresa.Id, RestauranteId = restaurante.Id, Inicio = new DateOnly(2026, 1, 1), Delivery = true });
         db.Colaboradores.AddRange(
             ComSenha(new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Ana Lima", Matricula = "1001", Setor = "Produção" }),
             new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Bruno Costa", Matricula = "1002", Setor = "Logística" },

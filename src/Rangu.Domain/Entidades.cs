@@ -31,6 +31,11 @@ public class Filial
     public Empresa? Empresa { get; set; }
     public required string Nome { get; set; }
     public string? Endereco { get; set; }
+    public string Cidade { get; set; } = "";
+    /// <summary>Sigla do estado (SP, RJ...).</summary>
+    public string? Uf { get; set; }
+
+    public string CidadeUf => Regras.CidadeUf(Cidade, Uf);
     public bool Ativa { get; set; } = true;
 }
 
@@ -81,6 +86,12 @@ public class Restaurante
     public required string Cnpj { get; set; }
     public string? Endereco { get; set; }
     public string? Telefone { get; set; }
+    public string Cidade { get; set; } = "";
+    public string? Uf { get; set; }
+    /// <summary>Empresa que cadastrou o restaurante (o RH dela pode gerenciar os acessos do caixa). Vazio = cadastrado pela administração.</summary>
+    public Guid? CriadoPorEmpresaId { get; set; }
+
+    public string CidadeUf => Regras.CidadeUf(Cidade, Uf);
     public bool Ativo { get; set; } = true;
 
     /// <summary>Até que horas do dia o colaborador pode pedir a entrega. Vazio = não recebe pedidos.</summary>
@@ -111,6 +122,12 @@ public class Convenio
     public bool Ativo { get; set; } = true;
 
     public bool VigenteEm(DateOnly data) => Ativo && data >= Inicio && (Fim is null || data <= Fim);
+
+    /// <summary>Filiais atendidas. Vazio = a empresa toda.</summary>
+    public List<ConvenioFilial> Filiais { get; set; } = [];
+
+    /// <summary>Se o convênio é da filial (ou da empresa toda). Só vale para entrega: no local, qualquer colaborador usa.</summary>
+    public bool AtendeFilial(Guid? filialId) => Filiais.Count == 0 || (filialId is { } f && Filiais.Any(x => x.FilialId == f));
 }
 
 /// <summary>Uso do subsídio: o que antes era a assinatura no caderno do restaurante.</summary>
@@ -166,4 +183,12 @@ public class Fechamento
     public DateTimeOffset? PagoEm { get; set; }
 
     public List<Consumo> Consumos { get; set; } = [];
+}
+
+/// <summary>Filial (cidade) atendida por um convênio.</summary>
+public class ConvenioFilial
+{
+    public Guid ConvenioId { get; set; }
+    public Guid FilialId { get; set; }
+    public Filial? Filial { get; set; }
 }

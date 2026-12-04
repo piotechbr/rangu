@@ -43,15 +43,22 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
         var data = Regras.DataEmBrasilia(agora);
         var hora = Regras.HoraEmBrasilia(agora);
         List<Convenio> convenios;
+        Guid? filialId;
         await using (var db = await banco.CreateDbContextAsync(ct))
         {
-            var empresaId = await db.Colaboradores.Where(c => c.Id == colaboradorId && c.Ativo)
-                .Select(c => (Guid?)c.EmpresaId).FirstOrDefaultAsync(ct);
-            if (empresaId is null) return [];
-            convenios = (await db.Convenios.AsNoTracking().Include(c => c.Restaurante)
-                    .Where(c => c.EmpresaId == empresaId && c.Restaurante!.Ativo).ToListAsync(ct))
+            var colaborador = await db.Colaboradores.AsNoTracking().Where(c => c.Id == colaboradorId && c.Ativo)
+                .Select(c => new { c.EmpresaId, c.FilialId, Cidade = c.Filial != null ? c.Filial.Cidade : "" }).FirstOrDefaultAsync(ct);
+            if (colaborador is null) return [];
+            filialId = colaborador.FilialId;
+            var texto = StringComparer.Create(Regras.PtBr, ignoreCase: true);
+            // Primeiro os da filial (cidade) do colaborador; depois os de outras cidades, para quando ele estiver lá.
+            convenios = (await db.Convenios.AsNoTracking().Include(c => c.Restaurante).Include(c => c.Filiais)
+                    .Where(c => c.EmpresaId == colaborador.EmpresaId && c.Restaurante!.Ativo).ToListAsync(ct))
                 .Where(c => c.VigenteEm(data))
-                .OrderBy(c => c.Restaurante!.Nome, StringComparer.Create(Regras.PtBr, ignoreCase: true))
+                .OrderBy(c => !c.AtendeFilial(filialId))
+                .ThenBy(c => !texto.Equals(c.Restaurante!.Cidade.Trim(), colaborador.Cidade.Trim()))
+                .ThenBy(c => c.Restaurante!.CidadeUf, texto)
+                .ThenBy(c => c.Restaurante!.Nome, texto)
                 .ToList();
         }
 
@@ -59,6 +66,7 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
         foreach (var c in convenios)
         {
             var r = c.Restaurante!;
+            var daMinhaFilial = c.AtendeFilial(filialId);
             var pratos = (await DoDiaAsync(r.Id, data, ct))
                 .OrderBy(i => i.Esgotado) // esgotados por último
                 .Select(i => new PratoDoCardapio(
@@ -67,8 +75,9 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
                     i.Prato.ImagemId is { } img2 ? $"imagens/{img2}" : null,
                     i.Esgotado))
                 .ToList();
-            var recebePedidos = c.Delivery && r.PedidosAte is not null;
-            lista.Add(new RestauranteConveniado(r.Id, r.Nome, r.Endereco, r.Telefone, c.Presencial, c.Delivery,
+            // Entrega só para quem é de uma filial atendida pelo convênio (a marmita vai para a filial dele).
+            var recebePedidos = c.Delivery && daMinhaFilial && r.PedidosAte is not null;
+            lista.Add(new RestauranteConveniado(r.Id, r.Nome, r.Endereco, r.Telefone, r.CidadeUf, daMinhaFilial, c.Presencial, c.Delivery,
                 recebePedidos ? Regras.Hora(r.PedidosAte) : null,
                 recebePedidos ? Regras.Hora(r.LimiteCancelamento) : null,
                 recebePedidos && r.EntregaAs is not null ? Regras.Hora(r.EntregaAs) : null,

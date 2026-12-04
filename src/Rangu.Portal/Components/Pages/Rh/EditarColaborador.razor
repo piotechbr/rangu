@@ -44,14 +44,18 @@
             <input id="setor" class="form-control form-control-lg" @bind="f.Setor" />
         </div>
         <div class="campo">
-            <label class="form-label" for="filial">Filial</label>
+            <label class="form-label" for="filial">Filial *</label>
             <select id="filial" class="form-select form-select-lg" @bind="f.FilialId">
-                <option value="">—</option>
+                <option value="">Escolha…</option>
                 @foreach (var fl in filiais)
                 {
-                    <option value="@fl.Id">@fl.Nome</option>
+                    <option value="@fl.Id">@fl.Nome@(fl.CidadeUf == "" ? "" : $" ({fl.CidadeUf})")</option>
                 }
             </select>
+            @if (filiais.Count == 0)
+            {
+                <span class="texto-apoio">Nenhuma filial cadastrada. Cadastre em <a href="empresa/filiais">Filiais</a>.</span>
+            }
         </div>
         <div class="campo">
             <label class="form-label" for="email">E-mail</label>
@@ -121,6 +125,7 @@
         tipoLogin = empresa.TipoLogin;
         codigoEmpresa = empresa.Codigo;
         filiais = await db.Filiais.Where(x => x.EmpresaId == EmpresaId && x.Ativa).OrderBy(x => x.Nome).ToListAsync();
+        if (Id is null && filiais.Count == 1) f.FilialId = filiais[0].Id; // uma filial só: já vem escolhida
 
         if (Id is { } id)
         {
@@ -151,6 +156,7 @@
         else if (cpf is not null && !Regras.CpfValido(cpf)) erro = "CPF inválido.";
         else if (tipoLogin == TipoLoginColaborador.Cpf && cpf is null) erro = "Nesta empresa o login é pelo CPF: informe o CPF.";
         else if (tipoLogin == TipoLoginColaborador.Usuario && usuario is null) erro = "Nesta empresa o login é por usuário: informe o usuário.";
+        else if (f.FilialId is not { } fid || filiais.All(x => x.Id != fid)) erro = "Escolha a filial.";
         if (erro is not null) { Falhar(erro); return; }
 
         ocupado = true;

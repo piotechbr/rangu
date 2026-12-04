@@ -67,8 +67,13 @@
         }
         else
         {
-            @foreach (var r in restaurantes)
+            @foreach (var (r, i) in restaurantes.Select((x, n) => (x, n)))
             {
+                @if (!r.DaMinhaFilial && (i == 0 || restaurantes[i - 1].DaMinhaFilial))
+                {
+                    <h2 class="outras-cidades">Em outras cidades</h2>
+                    <p class="apoio">O benefício vale no local quando você estiver lá.</p>
+                }
                 <section class="restaurante" id="r-@r.Id" aria-label="@r.Nome">
                     <div class="restaurante-topo">
                         <h2>@r.Nome</h2>
@@ -178,7 +183,8 @@
         r.AceitaPedidoAgora && !prato.Esgotado && pedido is null;
 
     private string InfoEntrega(RestauranteConveniado r) =>
-        r.PedidosAte is null ? "Só para comer no local."
+        r.Delivery && !r.DaMinhaFilial ? "Entrega só para outras filiais. No local, o benefício vale normalmente."
+        : r.PedidosAte is null ? "Só para comer no local."
         : !r.AceitaPedidoAgora ? $"Pedidos para entrega encerrados hoje (até as {r.PedidosAte})."
         : pedido is not null ? $"Entrega: pedidos até as {r.PedidosAte}."
         : $"Toque no prato para pedir entrega. Pedidos até as {r.PedidosAte}" + (r.EntregaAs is null ? "." : $", entrega às {r.EntregaAs}.");

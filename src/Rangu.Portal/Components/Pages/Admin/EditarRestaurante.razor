@@ -32,6 +32,14 @@
         <input id="endereco" class="form-control form-control-lg" @bind="endereco" />
     </div>
     <div class="campo">
+        <label class="form-label" for="cidade">Cidade</label>
+        <input id="cidade" class="form-control form-control-lg" @bind="cidade" maxlength="120" />
+    </div>
+    <div class="campo">
+        <label class="form-label" for="uf">UF</label>
+        <input id="uf" class="form-control form-control-lg" @bind="uf" maxlength="2" placeholder="SP" style="text-transform: uppercase" />
+    </div>
+    <div class="campo">
         <label class="form-check"><input type="checkbox" class="form-check-input" @bind="ativo" /> Restaurante ativo</label>
     </div>
     <div class="acoes-form">
@@ -65,7 +73,8 @@
     [Parameter] public Guid? Id { get; set; }
 
     private string nome = "", cnpj = "";
-    private string? telefone, endereco, mensagem;
+    private string? telefone, endereco, uf, mensagem;
+    private string cidade = "";
     private bool ativo = true, sucesso;
     private List<(Guid, string, Convenio)> empresas = [];
 
@@ -75,7 +84,7 @@
         await using var db = await Banco.CreateDbContextAsync();
         var r = await db.Restaurantes.FirstOrDefaultAsync(x => x.Id == id);
         if (r is null) { Nav.NavigateTo("admin"); return; }
-        (nome, cnpj, telefone, endereco, ativo) = (r.Nome, Regras.FormatarCnpj(r.Cnpj), r.Telefone, r.Endereco, r.Ativo);
+        (nome, cnpj, telefone, endereco, cidade, uf, ativo) = (r.Nome, Regras.FormatarCnpj(r.Cnpj), r.Telefone, r.Endereco, r.Cidade, r.Uf, r.Ativo);
         empresas = (await db.Convenios.Include(v => v.Empresa).Where(v => v.RestauranteId == id).ToListAsync())
             .OrderBy(v => v.Empresa!.Nome).Select(v => (v.EmpresaId, v.Empresa!.Nome, v)).ToList();
     }
@@ -93,6 +102,8 @@
         if (Id is { } id) r = await db.Restaurantes.FirstAsync(x => x.Id == id);
         else db.Restaurantes.Add(r = new Restaurante { Nome = "", Cnpj = "" });
         (r.Nome, r.Cnpj, r.Telefone, r.Endereco, r.Ativo) = (nome.Trim(), doc, telefone?.Trim(), endereco?.Trim(), ativo);
+        r.Cidade = cidade.Trim();
+        r.Uf = string.IsNullOrWhiteSpace(uf) ? null : uf.Trim().ToUpperInvariant();
         await db.SaveChangesAsync();
 
         if (Id is null) { Nav.NavigateTo($"admin/restaurantes/{r.Id}"); return; }
