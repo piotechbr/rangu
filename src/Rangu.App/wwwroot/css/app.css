@@ -180,15 +180,41 @@ code {
 .acoes-restaurante { display: flex; flex-direction: column; gap: .5rem; }
 .acoes-restaurante .btn { display: flex; align-items: center; justify-content: center; }
 .pratos { list-style: none; padding: 0; margin: .5rem 0 0; }
-.pratos li { display: flex; gap: .85rem; align-items: flex-start; padding: .75rem 0; border-top: 1px solid #f1f1f1; flex-wrap: wrap; }
+.pratos li { padding: .75rem 0; border-top: 1px solid #f1f1f1; }
 .pratos li.esgotado .prato-texto { opacity: .55; }
 .pratos li.esgotado .prato-nome { text-decoration: line-through; }
-.foto-botao { border: 0; padding: 0; background: none; }
 .foto-prato { width: 80px; height: 80px; border-radius: .75rem; object-fit: cover; background: #f3f4f6; display: block; }
 .foto-prato.vazia { display: flex; align-items: center; justify-content: center; font-size: 1.6rem; color: #9ca3af; flex: none; }
-.foto-botao:has(.ampliada) { width: 100%; order: 2; }
-.foto-prato.ampliada { width: 100%; height: auto; aspect-ratio: 1; }
 .prato-texto { flex: 1; min-width: 0; }
 .prato-nome { font-weight: 700; font-size: 1.05rem; }
 .prato-itens { color: #374151; margin-top: .15rem; }
 .prato-preco { margin-top: .25rem; font-weight: 600; color: var(--rangu-primaria-escura); }
+
+/* Pedido de entrega */
+.prato-botao { display: flex; gap: .85rem; align-items: flex-start; width: 100%; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+.prato-texto > span { display: block; }
+.pratos li.pedivel { cursor: pointer; }
+.pratos li.pedivel:active { background: #fff7ed; }
+.prato-botao .seta { align-self: center; font-size: 1.8rem; color: var(--rangu-primaria); padding: 0 .25rem; }
+.entrega-info { margin: 0 0 .25rem; color: #4b5563; font-size: .92rem; }
+.pequeno { font-size: .85rem; margin: .4rem 0 0; }
+.selo.ok { background: #dcfce7; color: #166534; }
+.meu-pedido { background: #fff; border: 2px solid var(--rangu-primaria); border-radius: 1rem; padding: 1rem; margin-bottom: 1rem; }
+.meu-pedido-topo { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.observacao { margin-top: .35rem; font-style: italic; }
+.pedido-dados { display: grid; grid-template-columns: auto 1fr; gap: .2rem .75rem; margin: .75rem 0; }
+.pedido-dados dt { color: #6b7280; font-weight: 600; }
+.pedido-dados dd { margin: 0; }
+.pergunta { font-weight: 700; margin: .5rem 0; }
+.botoes-lado { display: flex; gap: .5rem; }
+.botoes-lado .btn { flex: 1; }
+.fundo-folha { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; }
+.folha {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-height: 92vh; overflow-y: auto;
+    background: #fff; border-radius: 1.25rem 1.25rem 0 0; padding: .75rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    max-width: 520px; margin: 0 auto; box-shadow: 0 -8px 30px rgba(0,0,0,.2);
+}
+.folha h2 { margin: .5rem 0 .1rem; font-size: 1.35rem; }
+.voltar-folha { padding-left: 0; font-weight: 600; min-height: 44px; text-decoration: none; }
+.foto-folha { width: 100%; max-height: 38vh; object-fit: cover; border-radius: 1rem; display: block; }
+.contador { text-align: right; margin-bottom: .5rem; }

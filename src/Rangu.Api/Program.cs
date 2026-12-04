@@ -98,7 +98,20 @@ logado.MapPost("/senha", async (PedidoTrocarSenha p, ClaimsPrincipal u, AcessoCo
 
 // Restaurantes conveniados com a empresa do colaborador, com o cardápio de hoje (horário de Brasília).
 logado.MapGet("/restaurantes", async (ClaimsPrincipal u, CardapioService s, TimeProvider relogio, CancellationToken ct) =>
-    Results.Ok(await s.ConveniadosAsync(Id(u), Regras.DataEmBrasilia(relogio.GetUtcNow()), ct)));
+    Results.Ok(await s.ConveniadosAsync(Id(u), relogio.GetUtcNow(), ct)));
+
+// Pedido de entrega: um por dia, até o horário limite do restaurante.
+logado.MapGet("/pedido-hoje", async (ClaimsPrincipal u, PedidoService s, CancellationToken ct) =>
+    await s.DeHojeAsync(Id(u), ct) is { } p ? Results.Ok(p) : Results.NoContent());
+
+logado.MapPost("/pedidos", async (PedidoNovo novo, ClaimsPrincipal u, PedidoService s, CancellationToken ct) =>
+{
+    var r = await s.PedirAsync(Id(u), novo, ct);
+    return r.Pedido is { } p ? Results.Ok(p) : Results.BadRequest(new Problema(r.Erro!));
+});
+
+logado.MapPost("/pedidos/{id:guid}/cancelar", async (Guid id, ClaimsPrincipal u, PedidoService s, CancellationToken ct) =>
+    await s.CancelarAsync(Id(u), id, ct) is { } erro ? Results.BadRequest(new Problema(erro)) : Results.NoContent());
 
 // Fotos dos pratos (mesmo esquema do portal: cada foto nova tem id novo, então pode ficar em cache para sempre).
 app.MapGet("/imagens/{id:guid}", async (Guid id, bool? mini, RanguDbContext db, HttpContext http, CancellationToken ct) =>

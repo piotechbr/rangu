@@ -28,6 +28,8 @@ public enum OrigemConsumo
 {
     QrCode = 1,
     CodigoDigitado = 2,
+    /// <summary>Pedido de entrega feito pelo app.</summary>
+    Pedido = 3,
 }
 
 public enum StatusConsumo

@@ -38,25 +38,31 @@ public class Prato
 
     public bool ServeNoDiaDaSemana(DayOfWeek dia) => (DiasSemana & Bit(dia)) != 0;
 
-    /// <summary>Se o prato aparece na data. <paramref name="escolhidoNaData"/> vale só para o prato do dia.</summary>
-    public bool ApareceEm(DateOnly data, bool escolhidoNaData) => Ativo && Disponibilidade switch
+    /// <summary>Se o prato aparece na data pela regra do cadastro (sem os ajustes do dia).</summary>
+    public bool ApareceNaRegra(DateOnly data) => Disponibilidade switch
     {
         DisponibilidadePrato.TodosOsDias => true,
         DisponibilidadePrato.DiasDaSemana => ServeNoDiaDaSemana(data.DayOfWeek),
-        DisponibilidadePrato.DatasEscolhidas => escolhidoNaData,
-        _ => false,
+        _ => false, // prato do dia: só quando o restaurante inclui
     };
+
+    /// <summary>Se o prato aparece na data: a regra do cadastro, a menos que o restaurante tenha mudado aquele dia.</summary>
+    public bool ApareceEm(DateOnly data, bool? incluidoNoDia) => Ativo && (incluidoNoDia ?? ApareceNaRegra(data));
 }
 
 /// <summary>
-/// Marcação de um prato em uma data: para o prato do dia, a presença da linha quer dizer "está no cardápio";
-/// para qualquer prato, <see cref="Esgotado"/> tira da venda só naquele dia.
+/// Ajuste do cardápio de um dia para um prato: <see cref="Incluido"/> põe (true) ou tira (false) o prato só naquele dia,
+/// e <see cref="Esgotado"/> marca que acabou. Sem linha, vale a regra do cadastro do prato.
 /// </summary>
 public class PratoNaData
 {
     public Guid PratoId { get; set; }
     public DateOnly Data { get; set; }
+    /// <summary>Vazio = segue a regra do prato.</summary>
+    public bool? Incluido { get; set; }
     public bool Esgotado { get; set; }
+
+    public bool SemEfeito => Incluido is null && !Esgotado;
 }
 
 /// <summary>Foto guardada no banco (o disco do servidor é apagado a cada publicação). Sempre JPEG.</summary>

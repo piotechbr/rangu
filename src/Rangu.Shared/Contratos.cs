@@ -19,9 +19,9 @@ public record PerfilColaborador(
     string Empresa,
     string EmpresaCodigo,
     decimal ValorSubsidio,
-    /// <summary>Segredo do código de 1 minuto, em base64. Permite mostrar o QR sem internet.</summary>
+    // Segredo do código de 1 minuto, em base64. Permite mostrar o QR sem internet.
     string Segredo,
-    /// <summary>Hora do servidor, para o app corrigir o relógio do celular se estiver adiantado/atrasado.</summary>
+    // Hora do servidor, para o app corrigir o relógio do celular se estiver adiantado/atrasado.
     DateTimeOffset AgoraServidor);
 
 public record RespostaEntrar(string Token, PerfilColaborador Perfil);
@@ -45,6 +45,14 @@ public record RestauranteConveniado(
     string? Telefone,
     bool Presencial,
     bool Delivery,
+    // Horário limite para pedir e cancelar a entrega ("10:30"). Vazio = o restaurante não recebe pedidos.
+    string? PedidosAte,
+    // Até que horas dá para cancelar o pedido.
+    string? CancelarAte,
+    // Horário da entrega ("12:00").
+    string? EntregaAs,
+    // Se dá para pedir entrega agora (convênio com entrega e antes do horário limite).
+    bool AceitaPedidoAgora,
     List<PratoDoCardapio> CardapioHoje);
 
 /// <summary>Prato no cardápio do dia. Fotos são endereços relativos ao app (imagens/{id}).</summary>
@@ -57,3 +65,23 @@ public record PratoDoCardapio(
     string? Miniatura,
     string? Foto,
     bool Esgotado);
+
+public record PedidoNovo(Guid PratoId, string? Observacao);
+
+/// <summary>O pedido de entrega de hoje do colaborador.</summary>
+public record MeuPedido(
+    Guid Id,
+    string Restaurante,
+    string Prato,
+    List<string> Itens,
+    string? Observacao,
+    // Onde será entregue (filial ou empresa).
+    string Local,
+    string? EntregaAs,
+    string? PedidosAte,
+    // Até que horas dá para cancelar.
+    string? CancelarAte,
+    // Quanto o colaborador paga na entrega (zero se o prato cabe no benefício).
+    decimal ValorAPagar,
+    bool PodeCancelar,
+    DateTimeOffset CriadoEm);

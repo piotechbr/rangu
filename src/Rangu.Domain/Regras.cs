@@ -17,6 +17,11 @@ public static class Regras
         _ => 0m,
     };
 
+    public static TimeOnly HoraEmBrasilia(DateTimeOffset instante) =>
+        TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(instante, FusoBrasilia).DateTime);
+
+    public static string Hora(TimeOnly? h) => h is { } v ? v.ToString("HH:mm") : "";
+
     public static DateOnly Competencia(DateOnly data) => new(data.Year, data.Month, 1);
 
     public static string SoDigitos(string? texto) => new((texto ?? "").Where(char.IsAsciiDigit).ToArray());

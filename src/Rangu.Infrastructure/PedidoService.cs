@@ -1,0 +1,167 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Rangu.Domain;
+using Rangu.Shared;
+
+namespace Rangu.Infrastructure;
+
+public sealed record ResultadoPedido(MeuPedido? Pedido, string? Erro)
+{
+    public static ResultadoPedido Falha(string erro) => new(null, erro);
+}
+
+/// <summary>Linha da lista de pedidos do restaurante.</summary>
+public sealed record PedidoParaRestaurante(
+    Guid Id, string Colaborador, string Matricula, string? Setor, string Empresa, string Local,
+    string Prato, string? Observacao, decimal ValorAPagar, StatusPedido Status, DateTimeOffset CriadoEm);
+
+/// <summary>
+/// Pedidos de entrega. Um por colaborador por dia, até o horário limite do restaurante.
+/// O pedido usa o benefício do dia (cria um consumo), então entra no fechamento e bloqueia o QR naquele dia.
+/// </summary>
+public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, CardapioService cardapio, TimeProvider relogio)
+{
+    public async Task<ResultadoPedido> PedirAsync(Guid colaboradorId, PedidoNovo novo, CancellationToken ct = default)
+    {
+        var agora = relogio.GetUtcNow();
+        var hoje = Regras.DataEmBrasilia(agora);
+        var observacao = string.IsNullOrWhiteSpace(novo.Observacao) ? null : novo.Observacao.Trim();
+        if (observacao?.Length > Pedido.TamanhoObservacao)
+            return ResultadoPedido.Falha($"A observação pode ter até {Pedido.TamanhoObservacao} letras.");
+
+        await using var db = await banco.CreateDbContextAsync(ct);
+        var colaborador = await db.Colaboradores.Include(c => c.Empresa).Include(c => c.Filial)
+            .FirstOrDefaultAsync(c => c.Id == colaboradorId, ct);
+        if (colaborador is not { Ativo: true, Empresa.Ativa: true })
+            return ResultadoPedido.Falha("Seu acesso ao benefício está inativo. Fale com o RH.");
+        var empresa = colaborador.Empresa!;
+
+        var prato = await db.Pratos.Include(p => p.Restaurante).FirstOrDefaultAsync(p => p.Id == novo.PratoId, ct);
+        if (prato is null || prato.Restaurante is not { Ativo: true } restaurante)
+            return ResultadoPedido.Falha("Prato não encontrado.");
+
+        var convenio = (await db.Convenios
+                .Where(v => v.EmpresaId == empresa.Id && v.RestauranteId == restaurante.Id && v.Delivery).ToListAsync(ct))
+            .FirstOrDefault(v => v.VigenteEm(hoje));
+        if (convenio is null || restaurante.PedidosAte is null)
+            return ResultadoPedido.Falha($"{restaurante.Nome} não faz entrega para a {empresa.Nome}.");
+        if (Regras.HoraEmBrasilia(agora) > restaurante.PedidosAte)
+            return ResultadoPedido.Falha($"Os pedidos de hoje em {restaurante.Nome} encerraram às {Regras.Hora(restaurante.PedidosAte)}.");
+
+        var doDia = await cardapio.DoDiaAsync(restaurante.Id, hoje, ct);
+        var item = doDia.FirstOrDefault(i => i.Prato.Id == prato.Id);
+        if (item is null) return ResultadoPedido.Falha("Este prato não está no cardápio de hoje.");
+        if (item.Esgotado) return ResultadoPedido.Falha("Este prato esgotou. Escolha outro.");
+
+        if (await JaTemPedidoOuUsoAsync(db, colaboradorId, hoje, ct) is { } motivo)
+            return ResultadoPedido.Falha(motivo);
+
+        // O benefício cobre o prato até o valor do subsídio; o que passar, o colaborador paga na entrega.
+        var subsidio = prato.Preco is { } preco ? Math.Min(preco, empresa.ValorSubsidio) : empresa.ValorSubsidio;
+        var consumo = new Consumo
+        {
+            EmpresaId = empresa.Id,
+            RestauranteId = restaurante.Id,
+            ColaboradorId = colaborador.Id,
+            ConvenioId = convenio.Id,
+            RegistradoEm = agora,
+            Data = hoje,
+            ValorSubsidio = subsidio,
+            ValorCobradoColaborador = Regras.CobrancaDoColaborador(empresa, subsidio),
+            Origem = OrigemConsumo.Pedido,
+        };
+        var pedido = new Pedido
+        {
+            EmpresaId = empresa.Id,
+            RestauranteId = restaurante.Id,
+            ColaboradorId = colaborador.Id,
+            FilialId = colaborador.FilialId,
+            PratoId = prato.Id,
+            NomePrato = prato.Nome,
+            Itens = prato.Itens,
+            Preco = prato.Preco,
+            Observacao = observacao,
+            LocalEntrega = colaborador.Filial is { } f ? $"{empresa.Nome} – {f.Nome}" : empresa.Nome,
+            ValorAPagar = prato.Preco is { } p2 ? Math.Max(0, p2 - empresa.ValorSubsidio) : 0,
+            Data = hoje,
+            CriadoEm = agora,
+            ConsumoId = consumo.Id,
+        };
+        db.Consumos.Add(consumo);
+        db.Pedidos.Add(pedido);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Dois toques ao mesmo tempo (ou QR lido no mesmo instante): o banco deixou passar só um.
+            return ResultadoPedido.Falha("Você já tem um pedido ou já usou o benefício hoje.");
+        }
+        return new ResultadoPedido(ParaColaborador(pedido, restaurante, agora), null);
+    }
+
+    public async Task<MeuPedido?> DeHojeAsync(Guid colaboradorId, CancellationToken ct = default)
+    {
+        var agora = relogio.GetUtcNow();
+        var hoje = Regras.DataEmBrasilia(agora);
+        await using var db = await banco.CreateDbContextAsync(ct);
+        var pedido = await db.Pedidos.AsNoTracking().Include(p => p.Restaurante)
+            .FirstOrDefaultAsync(p => p.ColaboradorId == colaboradorId && p.Data == hoje && p.Status == StatusPedido.Confirmado, ct);
+        return pedido is null ? null : ParaColaborador(pedido, pedido.Restaurante!, agora);
+    }
+
+    /// <summary>O colaborador cancela o próprio pedido, só no dia e até o horário limite. Devolve o erro, ou null.</summary>
+    public async Task<string?> CancelarAsync(Guid colaboradorId, Guid pedidoId, CancellationToken ct = default)
+    {
+        var agora = relogio.GetUtcNow();
+        await using var db = await banco.CreateDbContextAsync(ct);
+        var pedido = await db.Pedidos.Include(p => p.Restaurante)
+            .FirstOrDefaultAsync(p => p.Id == pedidoId && p.ColaboradorId == colaboradorId, ct);
+        if (pedido is null || pedido.Status == StatusPedido.Cancelado) return "Pedido não encontrado.";
+        if (!PodeCancelar(pedido, pedido.Restaurante!, agora))
+            return $"Não dá mais para cancelar: o limite era {Regras.Hora(pedido.Restaurante!.LimiteCancelamento)}. Fale com o restaurante.";
+
+        pedido.Status = StatusPedido.Cancelado;
+        pedido.CanceladoEm = agora;
+        // Pedido e uso do benefício cancelados juntos, na mesma gravação.
+        var consumo = await db.Consumos.FirstOrDefaultAsync(c => c.Id == pedido.ConsumoId, ct);
+        if (consumo is { FechamentoId: null }) consumo.Status = StatusConsumo.Cancelado;
+        await db.SaveChangesAsync(ct);
+        return null;
+    }
+
+    /// <summary>Pedidos do restaurante na data, para a lista e a impressão.</summary>
+    public async Task<List<PedidoParaRestaurante>> DoRestauranteAsync(Guid restauranteId, DateOnly data, CancellationToken ct = default)
+    {
+        await using var db = await banco.CreateDbContextAsync(ct);
+        return (await db.Pedidos.AsNoTracking()
+                .Where(p => p.RestauranteId == restauranteId && p.Data == data)
+                .Select(p => new PedidoParaRestaurante(p.Id, p.Colaborador!.Nome, p.Colaborador.Matricula, p.Colaborador.Setor,
+                    p.Empresa!.Nome, p.LocalEntrega, p.NomePrato, p.Observacao, p.ValorAPagar, p.Status, p.CriadoEm))
+                .ToListAsync(ct))
+            .OrderBy(p => p.Local, StringComparer.Create(Regras.PtBr, true))
+            .ThenBy(p => p.Colaborador, StringComparer.Create(Regras.PtBr, true))
+            .ToList();
+    }
+
+    private static async Task<string?> JaTemPedidoOuUsoAsync(RanguDbContext db, Guid colaboradorId, DateOnly hoje, CancellationToken ct)
+    {
+        var uso = await db.Consumos.AsNoTracking().Include(c => c.Restaurante)
+            .FirstOrDefaultAsync(c => c.ColaboradorId == colaboradorId && c.Data == hoje && c.Status != StatusConsumo.Cancelado, ct);
+        if (uso is null) return null;
+        return uso.Origem == OrigemConsumo.Pedido
+            ? "Você já fez o pedido de hoje. Para trocar, cancele o pedido atual."
+            : $"O benefício de hoje já foi usado em {uso.Restaurante?.Nome} às {TimeZoneInfo.ConvertTime(uso.RegistradoEm, Regras.FusoBrasilia):HH:mm}.";
+    }
+
+    private static bool PodeCancelar(Pedido p, Restaurante r, DateTimeOffset agora) =>
+        p.Status == StatusPedido.Confirmado
+        && p.Data == Regras.DataEmBrasilia(agora)
+        && r.LimiteCancelamento is { } limite && Regras.HoraEmBrasilia(agora) <= limite;
+
+    private static MeuPedido ParaColaborador(Pedido p, Restaurante r, DateTimeOffset agora) =>
+        new(p.Id, r.Nome, p.NomePrato, p.Itens, p.Observacao, p.LocalEntrega,
+            r.EntregaAs is null ? null : Regras.Hora(r.EntregaAs), Regras.Hora(r.PedidosAte), Regras.Hora(r.LimiteCancelamento),
+            p.ValorAPagar, PodeCancelar(p, r, agora), p.CriadoEm);
+}

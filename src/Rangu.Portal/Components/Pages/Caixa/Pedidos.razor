@@ -1,0 +1,147 @@
+@page "/restaurante/pedidos"
+@attribute [Authorize(Policy = Politicas.Restaurante)]
+@inherits PaginaRestaurante
+@implements IDisposable
+@inject PedidoService PedidosServico
+@inject IJSRuntime JS
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Pedidos – Rangu</PageTitle>
+
+<div class="titulo-pagina">
+    <h1>Pedidos para entrega <small class="texto-apoio">@Rotulo(dia)</small></h1>
+    <button class="btn btn-primary btn-lg nao-imprimir" @onclick='() => JS.InvokeVoidAsync("rangu.imprimir")' disabled="@(confirmados.Count == 0)">
+        Imprimir lista
+    </button>
+</div>
+
+<nav class="dias nao-imprimir" aria-label="Escolher o dia">
+    @foreach (var d in Enumerable.Range(0, 7).Select(i => Hoje.AddDays(-i)))
+    {
+        <button class="btn @(d == dia ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(d == dia)" @onclick="() => EscolherAsync(d)">
+            @RotuloCurto(d)
+        </button>
+    }
+</nav>
+
+<p class="texto-apoio nao-imprimir">
+    @if (pedidosAte is null)
+    {
+        <text>O restaurante não está recebendo pedidos. Ligue em <a href="restaurante/ajustes">Ajustes</a>.</text>
+    }
+    else
+    {
+        <text>Pedidos até as @Regras.Hora(pedidosAte), cancelamentos até as @Regras.Hora(cancelarAte)@(entregaAs is null ? "" : $", entrega às {Regras.Hora(entregaAs)}").
+        @(dia == Hoje ? "A lista se atualiza sozinha." : "")</text>
+    }
+</p>
+
+<div class="so-impressao cabecalho-impressao">
+    <strong>@nomeRestaurante</strong> · Pedidos de @dia.ToString("dddd, dd/MM/yyyy", Regras.PtBr)@(entregaAs is null ? "" : $" · entrega às {Regras.Hora(entregaAs)}")
+    · impresso às @Regras.HoraEmBrasilia(Relogio.GetUtcNow()).ToString("HH:mm")
+</div>
+
+@if (confirmados.Count == 0)
+{
+    <p class="vazio">Nenhum pedido @(dia == Hoje ? "hoje" : "neste dia") até agora.</p>
+}
+else
+{
+    <section class="bloco">
+        <h2>Para a cozinha <small class="texto-apoio">@Quantidade(confirmados.Count)</small></h2>
+        <table class="table tabela tabela-cozinha">
+            <thead><tr><th>Prato</th><th class="num">Quantidade</th></tr></thead>
+            <tbody>
+                @foreach (var g in confirmados.GroupBy(p => p.Prato).OrderByDescending(g => g.Count()).ThenBy(g => g.Key))
+                {
+                    <tr><td>@g.Key</td><td class="num"><strong>@g.Count()</strong></td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    @foreach (var local in confirmados.GroupBy(p => p.Local))
+    {
+        <section class="bloco bloco-local">
+            <h2>@local.Key <small class="texto-apoio">@Quantidade(local.Count())</small></h2>
+            <table class="table tabela tabela-pedidos">
+                <thead>
+                    <tr><th class="num">#</th><th>Colaborador</th><th>Setor</th><th>Prato</th><th>Observação</th><th class="num">Cobrar</th><th class="so-impressao">Ok</th></tr>
+                </thead>
+                <tbody>
+                    @{ var n = 0; }
+                    @foreach (var p in local)
+                    {
+                        n++;
+                        <tr>
+                            <td class="num">@n</td>
+                            <td><strong>@p.Colaborador</strong><div class="texto-apoio">Mat. @p.Matricula</div></td>
+                            <td>@p.Setor</td>
+                            <td>@p.Prato</td>
+                            <td class="obs">@p.Observacao</td>
+                            <td class="num">@(p.ValorAPagar > 0 ? p.ValorAPagar.ToString("C") : "")</td>
+                            <td class="so-impressao caixinha">☐</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+}
+
+@if (cancelados.Count > 0)
+{
+    <section class="bloco nao-imprimir">
+        <h2>Cancelados pelo colaborador <small class="texto-apoio">@Quantidade(cancelados.Count)</small></h2>
+        <ul class="lista-simples">
+            @foreach (var p in cancelados)
+            {
+                <li><span><s>@p.Prato</s> · @p.Colaborador (@p.Local)</span></li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    private DateOnly dia;
+    private List<PedidoParaRestaurante> confirmados = [], cancelados = [];
+    private TimeOnly? pedidosAte, cancelarAte, entregaAs;
+    private string nomeRestaurante = "";
+    private Timer? atualizador;
+
+    protected override async Task CarregarAsync()
+    {
+        if (dia == default) dia = Hoje;
+        await using (var db = await Banco.CreateDbContextAsync())
+        {
+            var r = await db.Restaurantes.AsNoTracking().FirstAsync(x => x.Id == RestauranteId);
+            (nomeRestaurante, pedidosAte, cancelarAte, entregaAs) = (r.Nome, r.PedidosAte, r.LimiteCancelamento, r.EntregaAs);
+        }
+        var todos = await PedidosServico.DoRestauranteAsync(RestauranteId, dia);
+        confirmados = todos.Where(p => p.Status == StatusPedido.Confirmado).ToList();
+        cancelados = todos.Where(p => p.Status == StatusPedido.Cancelado).ToList();
+
+        // Hoje: atualiza a cada 30 s, para o restaurante ver os pedidos chegando.
+        atualizador ??= new Timer(_ => InvokeAsync(async () =>
+        {
+            if (dia != Hoje) return;
+            await CarregarAsync();
+            StateHasChanged();
+        }), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private async Task EscolherAsync(DateOnly d)
+    {
+        dia = d;
+        await CarregarAsync();
+    }
+
+    private string RotuloCurto(DateOnly d) =>
+        d == Hoje ? "Hoje" : d == Hoje.AddDays(-1) ? "Ontem" : d.ToString("ddd dd/MM", Regras.PtBr);
+
+    private string Rotulo(DateOnly d) => d == Hoje ? "hoje" : d.ToString("dd/MM", Regras.PtBr);
+
+    private static string Quantidade(int n) => n == 1 ? "1 pedido" : $"{n} pedidos";
+
+    public void Dispose() => atualizador?.Dispose();
+}

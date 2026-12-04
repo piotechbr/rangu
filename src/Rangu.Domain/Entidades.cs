@@ -82,6 +82,15 @@ public class Restaurante
     public string? Endereco { get; set; }
     public string? Telefone { get; set; }
     public bool Ativo { get; set; } = true;
+
+    /// <summary>Até que horas do dia o colaborador pode pedir a entrega. Vazio = não recebe pedidos.</summary>
+    public TimeOnly? PedidosAte { get; set; }
+    /// <summary>Até que horas o colaborador pode cancelar. Vazio = o mesmo horário dos pedidos.</summary>
+    public TimeOnly? CancelamentosAte { get; set; }
+
+    public TimeOnly? LimiteCancelamento => CancelamentosAte ?? PedidosAte;
+    /// <summary>Horário em que o restaurante entrega (informativo para o colaborador).</summary>
+    public TimeOnly? EntregaAs { get; set; }
 }
 
 /// <summary>Contrato entre uma empresa e um restaurante credenciado.</summary>

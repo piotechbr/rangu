@@ -42,7 +42,7 @@ public static class DadosDemo
                 Itens = ["Arroz", "Feijoada", "Couve", "Farofa", "Laranja"], Descricao = "Só às quartas e sábados",
             },
             doDia);
-        db.PratosNaData.Add(new PratoNaData { PratoId = doDia.Id, Data = Regras.DataEmBrasilia(DateTimeOffset.UtcNow) });
+        db.PratosNaData.Add(new PratoNaData { PratoId = doDia.Id, Data = Regras.DataEmBrasilia(DateTimeOffset.UtcNow), Incluido = true });
         await db.SaveChangesAsync();
     }
 

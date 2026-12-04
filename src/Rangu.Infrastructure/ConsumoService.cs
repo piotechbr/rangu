@@ -137,7 +137,8 @@ public class ConsumoService(RanguDbContext db, TimeProvider relogio)
     {
         var hoje = Regras.DataEmBrasilia(relogio.GetUtcNow());
         var consumo = await db.Consumos.FirstOrDefaultAsync(c => c.Id == consumoId && c.RestauranteId == restauranteId, ct);
-        if (consumo is null || consumo.Data != hoje || consumo.FechamentoId is not null || consumo.Status == StatusConsumo.Cancelado)
+        if (consumo is null || consumo.Data != hoje || consumo.FechamentoId is not null || consumo.Status == StatusConsumo.Cancelado
+            || consumo.Origem == OrigemConsumo.Pedido) // pedido de entrega se cancela pelo pedido
             return false;
         consumo.Status = StatusConsumo.Cancelado;
         await db.SaveChangesAsync(ct);

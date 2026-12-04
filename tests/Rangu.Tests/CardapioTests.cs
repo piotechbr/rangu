@@ -88,6 +88,24 @@ public class CardapioTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Dia_editado_tira_prato_fixo_e_inclui_outro_so_naquele_dia()
+    {
+        var (r, fixo, feijoada, _, _) = await CenarioAsync();
+        await Servico.IncluirNoDiaAsync(r.Id, fixo.Id, Quinta, false);   // tira a marmita fixa só na quinta
+        await Servico.IncluirNoDiaAsync(r.Id, feijoada.Id, Quinta, true); // feijoada excepcional na quinta
+
+        Assert.Equal(["Feijoada"], Nomes(await Servico.DoDiaAsync(r.Id, Quinta)));
+        Assert.Equal(["Feijoada", "Marmita de frango"], Nomes(await Servico.DoDiaAsync(r.Id, Quarta))); // outros dias seguem a regra
+
+        // Voltar ao normal apaga o ajuste.
+        await Servico.IncluirNoDiaAsync(r.Id, fixo.Id, Quinta, true);
+        await Servico.IncluirNoDiaAsync(r.Id, feijoada.Id, Quinta, false);
+        Assert.Equal(["Marmita de frango"], Nomes(await Servico.DoDiaAsync(r.Id, Quinta)));
+        await using var db = pg.NovoContexto();
+        Assert.False(await db.PratosNaData.AnyAsync(m => m.PratoId == fixo.Id || m.PratoId == feijoada.Id));
+    }
+
+    [Fact]
     public async Task Foto_so_em_jpeg()
     {
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 0, 0];

@@ -46,10 +46,8 @@
                     <button class="btn @(item.Esgotado ? "btn-outline-primary" : "btn-outline-secondary")" @onclick="() => AlternarEsgotadoAsync(item)">
                         @(item.Esgotado ? "Voltou" : "Esgotou")
                     </button>
-                    @if (p.Disponibilidade == DisponibilidadePrato.DatasEscolhidas)
-                    {
-                        <button class="btn btn-outline-secondary" @onclick="() => IncluirAsync(p, false)">Tirar do dia</button>
-                    }
+                    <button class="btn btn-outline-secondary" @onclick="() => IncluirAsync(p, false)"
+                            title="Tira o prato só deste dia; o cadastro não muda">Tirar deste dia</button>
                 </div>
             </li>
         }
@@ -59,7 +57,7 @@
 @if (paraIncluir.Count > 0)
 {
     <section class="bloco">
-        <h2>Pratos do dia para incluir @RotuloLongo(dia)</h2>
+        <h2>Incluir no cardápio @RotuloLongo(dia) <small class="texto-apoio">só neste dia, o cadastro do prato não muda</small></h2>
         <ul class="lista-pratos">
             @foreach (var p in paraIncluir)
             {
@@ -68,6 +66,7 @@
                     <div class="prato-info">
                         <a class="prato-nome" href="restaurante/pratos/@p.Id">@p.Nome</a>
                         <div class="prato-itens">@string.Join(" · ", p.Itens)</div>
+                        <div class="texto-apoio">@Quando(p)</div>
                     </div>
                     <div class="prato-acoes">
                         <button class="btn btn-primary" @onclick="() => IncluirAsync(p, true)">+ Incluir</button>
@@ -121,7 +120,9 @@
             .OrderBy(p => !p.Ativo).ThenBy(p => p.Nome, StringComparer.Create(Regras.PtBr, true)).ToList();
         doDia = await Cardapio.DoDiaAsync(RestauranteId, dia);
         var noDia = doDia.Select(i => i.Prato.Id).ToHashSet();
-        paraIncluir = pratos.Where(p => p.Ativo && p.Disponibilidade == DisponibilidadePrato.DatasEscolhidas && !noDia.Contains(p.Id)).ToList();
+        // Qualquer prato ativo que não está no dia pode entrar só nele; pratos do dia primeiro.
+        paraIncluir = pratos.Where(p => p.Ativo && !noDia.Contains(p.Id))
+            .OrderBy(p => p.Disponibilidade != DisponibilidadePrato.DatasEscolhidas).ToList();
     }
 
     private async Task EscolherDiaAsync(DateOnly d)

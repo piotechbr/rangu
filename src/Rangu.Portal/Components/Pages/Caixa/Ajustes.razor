@@ -1,0 +1,90 @@
+@page "/restaurante/ajustes"
+@attribute [Authorize(Policy = Politicas.Restaurante)]
+@inherits PaginaRestaurante
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Ajustes – Rangu</PageTitle>
+
+<h1>Ajustes do restaurante</h1>
+
+@if (mensagem is not null)
+{
+    <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+}
+
+<form class="formulario" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+    <div class="campo largo">
+        <label class="form-label" for="endereco">Endereço</label>
+        <input id="endereco" class="form-control form-control-lg" @bind="endereco" maxlength="300"
+               placeholder="Rua, número - bairro, cidade - UF" />
+        <span class="texto-apoio">Aparece no app com o botão "Como chegar" (abre o mapa).</span>
+    </div>
+    <div class="campo">
+        <label class="form-label" for="telefone">Telefone</label>
+        <input id="telefone" class="form-control form-control-lg" @bind="telefone" inputmode="tel" maxlength="30" />
+    </div>
+
+    <fieldset class="campo largo grupo">
+        <legend class="form-label">Pedidos para entrega</legend>
+        <label class="form-check"><input type="checkbox" class="form-check-input" @bind="recebePedidos" /> Recebo pedidos para entrega pelo app</label>
+        @if (recebePedidos)
+        {
+            <div class="linha-form">
+                <div>
+                    <label class="form-label" for="ate">Pedidos até</label>
+                    <input id="ate" type="time" class="form-control form-control-lg" @bind="pedidosAte" />
+                    <span class="texto-apoio">Depois deste horário o app não aceita pedidos.</span>
+                </div>
+                <div>
+                    <label class="form-label" for="cancelar">Cancelamentos até</label>
+                    <input id="cancelar" type="time" class="form-control form-control-lg" @bind="cancelamentosAte" />
+                    <span class="texto-apoio">Até este horário o colaborador pode cancelar o pedido.</span>
+                </div>
+                <div>
+                    <label class="form-label" for="entrega">Entrega às</label>
+                    <input id="entrega" type="time" class="form-control form-control-lg" @bind="entregaAs" />
+                </div>
+            </div>
+            <span class="texto-apoio">Os pedidos só aparecem para empresas cujo convênio inclui entrega.</span>
+        }
+    </fieldset>
+
+    <div class="acoes-form">
+        <button type="submit" class="btn btn-primary btn-lg">Salvar</button>
+    </div>
+</form>
+
+@code {
+    private string? endereco, telefone, mensagem;
+    private bool recebePedidos, sucesso;
+    private TimeOnly pedidosAte = new(10, 30), cancelamentosAte = new(10, 30), entregaAs = new(12, 0);
+
+    protected override async Task CarregarAsync()
+    {
+        await using var db = await Banco.CreateDbContextAsync();
+        var r = await db.Restaurantes.AsNoTracking().FirstAsync(x => x.Id == RestauranteId);
+        (endereco, telefone) = (r.Endereco, r.Telefone);
+        recebePedidos = r.PedidosAte is not null;
+        pedidosAte = r.PedidosAte ?? pedidosAte;
+        cancelamentosAte = r.LimiteCancelamento ?? pedidosAte;
+        entregaAs = r.EntregaAs ?? entregaAs;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (recebePedidos && (entregaAs < pedidosAte || entregaAs < cancelamentosAte))
+        {
+            (sucesso, mensagem) = (false, "O horário de entrega precisa ser depois dos limites de pedido e de cancelamento.");
+            return;
+        }
+        await using var db = await Banco.CreateDbContextAsync();
+        var r = await db.Restaurantes.FirstAsync(x => x.Id == RestauranteId);
+        r.Endereco = string.IsNullOrWhiteSpace(endereco) ? null : endereco.Trim();
+        r.Telefone = string.IsNullOrWhiteSpace(telefone) ? null : telefone.Trim();
+        r.PedidosAte = recebePedidos ? pedidosAte : null;
+        r.CancelamentosAte = recebePedidos ? cancelamentosAte : null;
+        r.EntregaAs = recebePedidos ? entregaAs : null;
+        await db.SaveChangesAsync();
+        (sucesso, mensagem) = (true, "Ajustes salvos.");
+    }
+}

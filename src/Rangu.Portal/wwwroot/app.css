@@ -254,3 +254,25 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
 .form-check-input:checked { background-color: var(--rangu-primaria); border-color: var(--rangu-primaria); }
 .form-check-input:focus { border-color: var(--rangu-primaria); box-shadow: 0 0 0 .2rem rgba(194, 65, 12, .25); }
 .form-prato legend.form-label { font-size: 1rem; float: none; margin-bottom: .5rem; }
+
+/* Pedidos do restaurante e ajustes */
+.so-impressao { display: none; }
+.vazio { background: #fff; border-radius: 1rem; padding: 1.5rem; text-align: center; color: #6b7280; }
+.tabela-cozinha { max-width: 520px; }
+.tabela-pedidos td.obs { font-weight: 600; color: var(--rangu-primaria-escura); }
+.formulario .grupo { border: 0; padding: 0; margin: 0; }
+.formulario .grupo legend { font-size: 1rem; float: none; }
+.formulario .grupo .linha-form > div { flex: 1; min-width: 200px; }
+@media print {
+    .so-impressao { display: block; }
+    th.so-impressao, td.so-impressao { display: table-cell; }
+    .cabecalho-impressao { font-size: 12pt; margin-bottom: 4mm; }
+    .topo { display: none !important; }
+    h1 { font-size: 16pt; }
+    h2 { font-size: 13pt; margin-top: 4mm; }
+    .bloco-local { break-inside: avoid; }
+    .tabela, .tabela th, .tabela td { font-size: 10.5pt; padding: 1.5mm 2mm !important; border-color: #999 !important; }
+    .tabela-pedidos td.obs { color: #000; }
+    .caixinha { font-size: 14pt; text-align: center; }
+    .titulo-pagina small { display: none; }
+}

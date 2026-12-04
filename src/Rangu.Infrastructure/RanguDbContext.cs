@@ -36,6 +36,7 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
     public DbSet<Prato> Pratos => Set<Prato>();
     public DbSet<PratoNaData> PratosNaData => Set<PratoNaData>();
     public DbSet<Imagem> Imagens => Set<Imagem>();
+    public DbSet<Pedido> Pedidos => Set<Pedido>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -122,6 +123,24 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
             e.HasKey(x => new { x.PratoId, x.Data });
             e.HasIndex(x => x.Data);
             e.HasOne<Prato>().WithMany().HasForeignKey(x => x.PratoId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Pedido>(e =>
+        {
+            e.Property(x => x.NomePrato).HasMaxLength(120);
+            e.Property(x => x.Observacao).HasMaxLength(Pedido.TamanhoObservacao);
+            e.Property(x => x.LocalEntrega).HasMaxLength(200);
+            e.Property(x => x.Preco).HasPrecision(10, 2);
+            e.Property(x => x.ValorAPagar).HasPrecision(10, 2);
+            // Um pedido por colaborador por dia (cancelados não contam). Garantido pelo banco.
+            e.HasIndex(x => new { x.ColaboradorId, x.Data }).IsUnique()
+                .HasFilter($"\"Status\" <> {(int)StatusPedido.Cancelado}");
+            e.HasIndex(x => new { x.RestauranteId, x.Data });
+            e.HasOne(x => x.Colaborador).WithMany().HasForeignKey(x => x.ColaboradorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Restaurante).WithMany().HasForeignKey(x => x.RestauranteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Empresa).WithMany().HasForeignKey(x => x.EmpresaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Prato>().WithMany().HasForeignKey(x => x.PratoId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Consumo>().WithMany().HasForeignKey(x => x.ConsumoId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

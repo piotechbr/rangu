@@ -28,7 +28,7 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
             .ToDictionaryAsync(m => m.PratoId, ct);
 
         return pratos
-            .Where(p => p.ApareceEm(data, marcas.ContainsKey(p.Id)))
+            .Where(p => p.ApareceEm(data, marcas.GetValueOrDefault(p.Id)?.Incluido))
             .OrderBy(p => p.Nome, StringComparer.Create(Regras.PtBr, ignoreCase: true))
             .Select(p => new ItemCardapio(p, marcas.TryGetValue(p.Id, out var m) && m.Esgotado))
             .ToList();
@@ -38,8 +38,10 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
     /// Restaurantes com convênio vigente com a empresa do colaborador, cada um com o cardápio da data.
     /// Colaborador desligado não vê nada.
     /// </summary>
-    public async Task<List<RestauranteConveniado>> ConveniadosAsync(Guid colaboradorId, DateOnly data, CancellationToken ct = default)
+    public async Task<List<RestauranteConveniado>> ConveniadosAsync(Guid colaboradorId, DateTimeOffset agora, CancellationToken ct = default)
     {
+        var data = Regras.DataEmBrasilia(agora);
+        var hora = Regras.HoraEmBrasilia(agora);
         List<Convenio> convenios;
         await using (var db = await banco.CreateDbContextAsync(ct))
         {
@@ -65,44 +67,45 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
                     i.Prato.ImagemId is { } img2 ? $"imagens/{img2}" : null,
                     i.Esgotado))
                 .ToList();
-            lista.Add(new RestauranteConveniado(r.Id, r.Nome, r.Endereco, r.Telefone, c.Presencial, c.Delivery, pratos));
+            var recebePedidos = c.Delivery && r.PedidosAte is not null;
+            lista.Add(new RestauranteConveniado(r.Id, r.Nome, r.Endereco, r.Telefone, c.Presencial, c.Delivery,
+                recebePedidos ? Regras.Hora(r.PedidosAte) : null,
+                recebePedidos ? Regras.Hora(r.LimiteCancelamento) : null,
+                recebePedidos && r.EntregaAs is not null ? Regras.Hora(r.EntregaAs) : null,
+                recebePedidos && hora <= r.PedidosAte,
+                pratos));
         }
         return lista;
     }
 
-    /// <summary>Coloca ou tira um prato do dia de uma data.</summary>
-    public async Task IncluirNoDiaAsync(Guid restauranteId, Guid pratoId, DateOnly data, bool incluir, CancellationToken ct = default)
-    {
-        await using var db = await banco.CreateDbContextAsync(ct);
-        var prato = await PratoDoRestauranteAsync(db, restauranteId, pratoId, ct);
-        if (prato.Disponibilidade != DisponibilidadePrato.DatasEscolhidas)
-            throw new InvalidOperationException("Só o prato do dia é escolhido por data.");
-
-        var marca = await db.PratosNaData.FindAsync([pratoId, data], ct);
-        if (incluir && marca is null) db.PratosNaData.Add(new PratoNaData { PratoId = pratoId, Data = data });
-        if (!incluir && marca is not null) db.PratosNaData.Remove(marca);
-        await db.SaveChangesAsync(ct);
-    }
+    /// <summary>
+    /// Põe ou tira qualquer prato do cardápio de uma data, sem mudar o cadastro: tirar a marmita fixa só na segunda,
+    /// incluir a feijoada numa sexta, escolher o prato do dia.
+    /// </summary>
+    public Task IncluirNoDiaAsync(Guid restauranteId, Guid pratoId, DateOnly data, bool incluir, CancellationToken ct = default) =>
+        AjustarDiaAsync(restauranteId, pratoId, data, (prato, m) =>
+        {
+            // Se o pedido coincide com a regra do prato, não precisa de ajuste.
+            m.Incluido = incluir == prato.ApareceNaRegra(data) ? null : incluir;
+            if (!incluir) m.Esgotado = false;
+        }, ct);
 
     /// <summary>Marca ou desmarca "esgotado" em uma data, sem mexer no resto do cardápio.</summary>
-    public async Task MarcarEsgotadoAsync(Guid restauranteId, Guid pratoId, DateOnly data, bool esgotado, CancellationToken ct = default)
+    public Task MarcarEsgotadoAsync(Guid restauranteId, Guid pratoId, DateOnly data, bool esgotado, CancellationToken ct = default) =>
+        AjustarDiaAsync(restauranteId, pratoId, data, (_, m) => m.Esgotado = esgotado, ct);
+
+    private async Task AjustarDiaAsync(Guid restauranteId, Guid pratoId, DateOnly data, Action<Prato, PratoNaData> ajuste, CancellationToken ct)
     {
         await using var db = await banco.CreateDbContextAsync(ct);
         var prato = await PratoDoRestauranteAsync(db, restauranteId, pratoId, ct);
         var marca = await db.PratosNaData.FindAsync([pratoId, data], ct);
+        var nova = marca is null;
+        marca ??= new PratoNaData { PratoId = pratoId, Data = data };
+        ajuste(prato, marca);
 
-        if (marca is null)
-        {
-            if (esgotado) db.PratosNaData.Add(new PratoNaData { PratoId = pratoId, Data = data, Esgotado = true });
-        }
-        else if (!esgotado && prato.Disponibilidade != DisponibilidadePrato.DatasEscolhidas)
-        {
-            db.PratosNaData.Remove(marca); // para pratos fixos, a linha só existia para dizer "esgotado"
-        }
-        else
-        {
-            marca.Esgotado = esgotado;
-        }
+        // Só guarda a linha enquanto ela muda alguma coisa.
+        if (nova && !marca.SemEfeito) db.PratosNaData.Add(marca);
+        if (!nova && marca.SemEfeito) db.PratosNaData.Remove(marca);
         await db.SaveChangesAsync(ct);
     }
 

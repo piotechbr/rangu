@@ -497,6 +497,85 @@ namespace Rangu.Infrastructure.Migrations
                     b.ToTable("Imagens", "rangu");
                 });
 
+            modelBuilder.Entity("Rangu.Domain.Pedido", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CanceladoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ColaboradorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConsumoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("FilialId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<List<string>>("Itens")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("LocalEntrega")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("NomePrato")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("PratoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Preco")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid>("RestauranteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("ValorAPagar")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsumoId");
+
+                    b.HasIndex("EmpresaId");
+
+                    b.HasIndex("PratoId");
+
+                    b.HasIndex("ColaboradorId", "Data")
+                        .IsUnique()
+                        .HasFilter("\"Status\" <> 2");
+
+                    b.HasIndex("RestauranteId", "Data");
+
+                    b.ToTable("Pedidos", "rangu");
+                });
+
             modelBuilder.Entity("Rangu.Domain.Prato", b =>
                 {
                     b.Property<Guid>("Id")
@@ -558,6 +637,9 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<bool>("Esgotado")
                         .HasColumnType("boolean");
 
+                    b.Property<bool?>("Incluido")
+                        .HasColumnType("boolean");
+
                     b.HasKey("PratoId", "Data");
 
                     b.HasIndex("Data");
@@ -574,6 +656,9 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
+                    b.Property<TimeOnly?>("CancelamentosAte")
+                        .HasColumnType("time without time zone");
+
                     b.Property<string>("Cnpj")
                         .IsRequired()
                         .HasMaxLength(14)
@@ -582,10 +667,16 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<string>("Endereco")
                         .HasColumnType("text");
 
+                    b.Property<TimeOnly?>("EntregaAs")
+                        .HasColumnType("time without time zone");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<TimeOnly?>("PedidosAte")
+                        .HasColumnType("time without time zone");
 
                     b.Property<string>("Telefone")
                         .HasColumnType("text");
@@ -814,6 +905,45 @@ namespace Rangu.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Empresa");
+                });
+
+            modelBuilder.Entity("Rangu.Domain.Pedido", b =>
+                {
+                    b.HasOne("Rangu.Domain.Colaborador", "Colaborador")
+                        .WithMany()
+                        .HasForeignKey("ColaboradorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rangu.Domain.Consumo", null)
+                        .WithMany()
+                        .HasForeignKey("ConsumoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rangu.Domain.Empresa", "Empresa")
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rangu.Domain.Prato", null)
+                        .WithMany()
+                        .HasForeignKey("PratoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rangu.Domain.Restaurante", "Restaurante")
+                        .WithMany()
+                        .HasForeignKey("RestauranteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Colaborador");
+
+                    b.Navigation("Empresa");
+
+                    b.Navigation("Restaurante");
                 });
 
             modelBuilder.Entity("Rangu.Domain.Prato", b =>
