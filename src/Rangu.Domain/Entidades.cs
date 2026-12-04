@@ -102,6 +102,10 @@ public class Restaurante
     public TimeOnly? LimiteCancelamento => CancelamentosAte ?? PedidosAte;
     /// <summary>Horário em que o restaurante entrega (informativo para o colaborador).</summary>
     public TimeOnly? EntregaAs { get; set; }
+    /// <summary>Quantos pedidos de entrega o restaurante aceita por dia (todas as empresas). Vazio = sem limite.</summary>
+    public int? LimitePedidosDia { get; set; }
+    /// <summary>Se o colaborador pode pedir também para outra pessoa (consultor, visitante), identificada pelo nome.</summary>
+    public bool AceitaTerceiros { get; set; }
 }
 
 /// <summary>Contrato entre uma empresa e um restaurante credenciado.</summary>
@@ -158,6 +162,9 @@ public class Consumo
 
     /// <summary>Usuário do portal do restaurante que leu o QR.</summary>
     public Guid RegistradoPorId { get; set; }
+
+    /// <summary>Refeição pedida pelo colaborador para outra pessoa (nome ou empresa). A empresa paga como convidado: não desconta na folha.</summary>
+    public string? ParaTerceiro { get; set; }
 
     public Guid? FechamentoId { get; set; }
 }

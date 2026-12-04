@@ -128,12 +128,12 @@ public class AcessoColaboradorService(RanguDbContext db, TimeProvider relogio)
         var itens = await db.Consumos
             .Where(c => c.ColaboradorId == colaboradorId && c.Data >= inicio && c.Data < fim)
             .OrderByDescending(c => c.RegistradoEm)
-            .Select(c => new { c.RegistradoEm, c.Restaurante!.Nome, c.ValorSubsidio, c.ValorCobradoColaborador, c.Status })
+            .Select(c => new { c.RegistradoEm, c.Restaurante!.Nome, c.ValorSubsidio, c.ValorCobradoColaborador, c.Status, c.ParaTerceiro })
             .ToListAsync(ct);
 
         var lista = itens.Select(i => new ItemHistorico(i.RegistradoEm, i.Nome, i.ValorSubsidio,
             i.Status == StatusConsumo.Valido ? i.ValorCobradoColaborador : 0,
-            i.Status switch { StatusConsumo.Cancelado => "Cancelado", StatusConsumo.Contestado => "Em análise", _ => "Registrado" })).ToList();
+            i.Status switch { StatusConsumo.Cancelado => "Cancelado", StatusConsumo.Contestado => "Em análise", _ => "Registrado" }, i.ParaTerceiro)).ToList();
         var validos = itens.Where(i => i.Status == StatusConsumo.Valido).ToList();
         return new Historico(ano, mes, lista, validos.Sum(i => i.ValorSubsidio), validos.Sum(i => i.ValorCobradoColaborador));
     }

@@ -62,6 +62,13 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
                 .ToList();
         }
 
+        // Pedidos confirmados hoje em cada restaurante, para saber se já bateu o limite diário.
+        var ids = convenios.Select(c => c.RestauranteId).ToList();
+        Dictionary<Guid, int> pedidosHoje;
+        await using (var db = await banco.CreateDbContextAsync(ct))
+            pedidosHoje = await db.Pedidos.Where(p => ids.Contains(p.RestauranteId) && p.Data == data && p.Status == StatusPedido.Confirmado)
+                .GroupBy(p => p.RestauranteId).ToDictionaryAsync(g => g.Key, g => g.Count(), ct);
+
         var lista = new List<RestauranteConveniado>();
         foreach (var c in convenios)
         {
@@ -77,11 +84,14 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
                 .ToList();
             // Entrega só para quem é de uma filial atendida pelo convênio (a marmita vai para a filial dele).
             var recebePedidos = c.Delivery && daMinhaFilial && r.PedidosAte is not null;
+            var lotado = recebePedidos && r.LimitePedidosDia is { } max && pedidosHoje.GetValueOrDefault(r.Id) >= max;
             lista.Add(new RestauranteConveniado(r.Id, r.Nome, r.Endereco, r.Telefone, r.CidadeUf, daMinhaFilial, c.Presencial, c.Delivery,
                 recebePedidos ? Regras.Hora(r.PedidosAte) : null,
                 recebePedidos ? Regras.Hora(r.LimiteCancelamento) : null,
                 recebePedidos && r.EntregaAs is not null ? Regras.Hora(r.EntregaAs) : null,
-                recebePedidos && hora <= r.PedidosAte,
+                recebePedidos && hora <= r.PedidosAte && !lotado,
+                lotado,
+                recebePedidos && r.AceitaTerceiros,
                 pratos));
         }
         return lista;

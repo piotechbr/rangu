@@ -219,3 +219,9 @@ code {
 .foto-folha { width: 100%; max-height: 38vh; object-fit: cover; border-radius: 1rem; display: block; }
 .contador { text-align: right; margin-bottom: .5rem; }
 .outras-cidades { margin: 1.75rem 0 .15rem; font-size: 1.05rem; color: #6b5f55; text-transform: uppercase; letter-spacing: .04em; }
+.meu-pedido.terceiro { border-style: dashed; }
+.escolha-para { display: flex; gap: .4rem; background: #f3ede7; border-radius: .9rem; padding: .3rem; margin: .9rem 0 .7rem; }
+.escolha-para button { flex: 1; min-height: 44px; border: 0; border-radius: .7rem; background: transparent; font-weight: 600; color: #5c5048; }
+.escolha-para button.ativo { background: #fff; color: var(--rangu-primaria); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.aviso-terceiro { background: #fff4e6; border-radius: .7rem; padding: .6rem .8rem; margin: .8rem 0; font-weight: 600; }
+.pedido-dados.resumo { margin: 1rem 0; font-size: 1.05rem; }

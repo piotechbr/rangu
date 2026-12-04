@@ -13,10 +13,10 @@ public sealed record ResultadoPedido(MeuPedido? Pedido, string? Erro)
 /// <summary>Linha da lista de pedidos do restaurante.</summary>
 public sealed record PedidoParaRestaurante(
     Guid Id, string Colaborador, string Matricula, string? Setor, string Empresa, string Local,
-    string Prato, string? Observacao, decimal ValorAPagar, StatusPedido Status, DateTimeOffset CriadoEm);
+    string Prato, string? Observacao, decimal ValorAPagar, StatusPedido Status, DateTimeOffset CriadoEm, string? ParaTerceiro);
 
 /// <summary>
-/// Pedidos de entrega. Um por colaborador por dia, até o horário limite do restaurante.
+/// Pedidos de entrega. Um para si por colaborador por dia (e, se o restaurante aceitar, outros para terceiros), até o horário limite.
 /// O pedido usa o benefício do dia (cria um consumo), então entra no fechamento e bloqueia o QR naquele dia.
 /// </summary>
 public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, CardapioService cardapio, TimeProvider relogio)
@@ -28,6 +28,11 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         var observacao = string.IsNullOrWhiteSpace(novo.Observacao) ? null : novo.Observacao.Trim();
         if (observacao?.Length > Pedido.TamanhoObservacao)
             return ResultadoPedido.Falha($"A observação pode ter até {Pedido.TamanhoObservacao} letras.");
+        var terceiro = string.IsNullOrWhiteSpace(novo.ParaTerceiro) ? null : string.Join(' ', novo.ParaTerceiro.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (novo.ParaTerceiro is not null && terceiro is null)
+            return ResultadoPedido.Falha("Informe o nome (ou a empresa) da pessoa que vai receber.");
+        if (terceiro?.Length > Pedido.TamanhoTerceiro)
+            return ResultadoPedido.Falha($"O nome pode ter até {Pedido.TamanhoTerceiro} letras.");
 
         await using var db = await banco.CreateDbContextAsync(ct);
         var colaborador = await db.Colaboradores.Include(c => c.Empresa).Include(c => c.Filial)
@@ -57,8 +62,18 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         if (item is null) return ResultadoPedido.Falha("Este prato não está no cardápio de hoje.");
         if (item.Esgotado) return ResultadoPedido.Falha("Este prato esgotou. Escolha outro.");
 
-        if (await JaTemPedidoOuUsoAsync(db, colaboradorId, hoje, ct) is { } motivo)
+        if (terceiro is not null && !restaurante.AceitaTerceiros)
+            return ResultadoPedido.Falha($"{restaurante.Nome} não aceita pedidos para outras pessoas.");
+        // Para si: um por dia (o benefício do dia). Para outra pessoa: quantos quiser, dentro do limite do restaurante.
+        if (terceiro is null && await JaTemPedidoOuUsoAsync(db, colaboradorId, hoje, ct) is { } motivo)
             return ResultadoPedido.Falha(motivo);
+        // Com limite diário, trava a linha do restaurante até gravar: dois pedidos ao mesmo tempo não passam do limite.
+        await using var transacao = restaurante.LimitePedidosDia is null ? null : await db.Database.BeginTransactionAsync(ct);
+        if (transacao is not null)
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM rangu.\"Restaurantes\" WHERE \"Id\" = {restaurante.Id} FOR UPDATE", ct);
+        if (restaurante.LimitePedidosDia is { } limite
+            && await db.Pedidos.CountAsync(x => x.RestauranteId == restaurante.Id && x.Data == hoje && x.Status == StatusPedido.Confirmado, ct) >= limite)
+            return ResultadoPedido.Falha($"{restaurante.Nome} já recebeu todos os pedidos que aceita hoje.");
 
         // O benefício cobre o prato até o valor do subsídio; o que passar, o colaborador paga na entrega.
         var subsidio = prato.Preco is { } preco ? Math.Min(preco, empresa.ValorSubsidio) : empresa.ValorSubsidio;
@@ -71,8 +86,9 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
             RegistradoEm = agora,
             Data = hoje,
             ValorSubsidio = subsidio,
-            ValorCobradoColaborador = Regras.CobrancaDoColaborador(empresa, subsidio),
+            ValorCobradoColaborador = terceiro is null ? Regras.CobrancaDoColaborador(empresa, subsidio) : 0, // convidado: a empresa paga
             Origem = OrigemConsumo.Pedido,
+            ParaTerceiro = terceiro,
         };
         var pedido = new Pedido
         {
@@ -90,12 +106,14 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
             Data = hoje,
             CriadoEm = agora,
             ConsumoId = consumo.Id,
+            ParaTerceiro = terceiro,
         };
         db.Consumos.Add(consumo);
         db.Pedidos.Add(pedido);
         try
         {
             await db.SaveChangesAsync(ct);
+            if (transacao is not null) await transacao.CommitAsync(ct);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
@@ -105,14 +123,16 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         return new ResultadoPedido(ParaColaborador(pedido, restaurante, agora), null);
     }
 
-    public async Task<MeuPedido?> DeHojeAsync(Guid colaboradorId, CancellationToken ct = default)
+    /// <summary>Pedidos confirmados de hoje: o do próprio colaborador primeiro, depois os que ele fez para outras pessoas.</summary>
+    public async Task<List<MeuPedido>> DeHojeAsync(Guid colaboradorId, CancellationToken ct = default)
     {
         var agora = relogio.GetUtcNow();
         var hoje = Regras.DataEmBrasilia(agora);
         await using var db = await banco.CreateDbContextAsync(ct);
-        var pedido = await db.Pedidos.AsNoTracking().Include(p => p.Restaurante)
-            .FirstOrDefaultAsync(p => p.ColaboradorId == colaboradorId && p.Data == hoje && p.Status == StatusPedido.Confirmado, ct);
-        return pedido is null ? null : ParaColaborador(pedido, pedido.Restaurante!, agora);
+        var pedidos = await db.Pedidos.AsNoTracking().Include(p => p.Restaurante)
+            .Where(p => p.ColaboradorId == colaboradorId && p.Data == hoje && p.Status == StatusPedido.Confirmado)
+            .OrderBy(p => p.ParaTerceiro != null).ThenBy(p => p.CriadoEm).ToListAsync(ct);
+        return pedidos.Select(p => ParaColaborador(p, p.Restaurante!, agora)).ToList();
     }
 
     /// <summary>O colaborador cancela o próprio pedido, só no dia e até o horário limite. Devolve o erro, ou null.</summary>
@@ -142,7 +162,7 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         return (await db.Pedidos.AsNoTracking()
                 .Where(p => p.RestauranteId == restauranteId && p.Data == data)
                 .Select(p => new PedidoParaRestaurante(p.Id, p.Colaborador!.Nome, p.Colaborador.Matricula, p.Colaborador.Setor,
-                    p.Empresa!.Nome, p.LocalEntrega, p.NomePrato, p.Observacao, p.ValorAPagar, p.Status, p.CriadoEm))
+                    p.Empresa!.Nome, p.LocalEntrega, p.NomePrato, p.Observacao, p.ValorAPagar, p.Status, p.CriadoEm, p.ParaTerceiro))
                 .ToListAsync(ct))
             .OrderBy(p => p.Local, StringComparer.Create(Regras.PtBr, true))
             .ThenBy(p => p.Colaborador, StringComparer.Create(Regras.PtBr, true))
@@ -152,7 +172,7 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
     private static async Task<string?> JaTemPedidoOuUsoAsync(RanguDbContext db, Guid colaboradorId, DateOnly hoje, CancellationToken ct)
     {
         var uso = await db.Consumos.AsNoTracking().Include(c => c.Restaurante)
-            .FirstOrDefaultAsync(c => c.ColaboradorId == colaboradorId && c.Data == hoje && c.Status != StatusConsumo.Cancelado, ct);
+            .FirstOrDefaultAsync(c => c.ColaboradorId == colaboradorId && c.Data == hoje && c.Status != StatusConsumo.Cancelado && c.ParaTerceiro == null, ct);
         if (uso is null) return null;
         return uso.Origem == OrigemConsumo.Pedido
             ? "Você já fez o pedido de hoje. Para trocar, cancele o pedido atual."
@@ -167,5 +187,5 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
     private static MeuPedido ParaColaborador(Pedido p, Restaurante r, DateTimeOffset agora) =>
         new(p.Id, r.Nome, p.NomePrato, p.Itens, p.Observacao, p.LocalEntrega,
             r.EntregaAs is null ? null : Regras.Hora(r.EntregaAs), Regras.Hora(r.PedidosAte), Regras.Hora(r.LimiteCancelamento),
-            p.ValorAPagar, PodeCancelar(p, r, agora), p.CriadoEm);
+            p.ValorAPagar, PodeCancelar(p, r, agora), p.ParaTerceiro, p.CriadoEm);
 }

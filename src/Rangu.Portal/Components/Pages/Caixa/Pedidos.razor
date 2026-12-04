@@ -31,7 +31,7 @@
     }
     else
     {
-        <text>Pedidos até as @Regras.Hora(pedidosAte), cancelamentos até as @Regras.Hora(cancelarAte)@(entregaAs is null ? "" : $", entrega às {Regras.Hora(entregaAs)}").
+        <text>Pedidos até as @Regras.Hora(pedidosAte), cancelamentos até as @Regras.Hora(cancelarAte)@(entregaAs is null ? "" : $", entrega às {Regras.Hora(entregaAs)}")@(limiteDia is { } max ? $", até {max} pedidos por dia" : "").
         @(dia == Hoje ? "A lista se atualiza sozinha." : "")</text>
     }
 </p>
@@ -66,7 +66,7 @@ else
             <h2>@local.Key <small class="texto-apoio">@Quantidade(local.Count())</small></h2>
             <table class="table tabela tabela-pedidos">
                 <thead>
-                    <tr><th class="num">#</th><th>Colaborador</th><th>Setor</th><th>Prato</th><th>Observação</th><th class="num">Cobrar</th><th class="so-impressao">Ok</th></tr>
+                    <tr><th class="num">#</th><th>Para quem</th><th>Setor</th><th>Prato</th><th>Observação</th><th class="num">Cobrar</th><th class="so-impressao">Ok</th></tr>
                 </thead>
                 <tbody>
                     @{ var n = 0; }
@@ -75,7 +75,14 @@ else
                         n++;
                         <tr>
                             <td class="num">@n</td>
-                            <td><strong>@p.Colaborador</strong><div class="texto-apoio">Mat. @p.Matricula</div></td>
+                            @if (p.ParaTerceiro is { } quem)
+                            {
+                                <td><strong>@quem</strong> <span class="etiqueta amarela">terceiro</span><div class="texto-apoio">Pedido por @p.Colaborador (mat. @p.Matricula)</div></td>
+                            }
+                            else
+                            {
+                                <td><strong>@p.Colaborador</strong><div class="texto-apoio">Mat. @p.Matricula</div></td>
+                            }
                             <td>@p.Setor</td>
                             <td>@p.Prato</td>
                             <td class="obs">@p.Observacao</td>
@@ -96,7 +103,7 @@ else
         <ul class="lista-simples">
             @foreach (var p in cancelados)
             {
-                <li><span><s>@p.Prato</s> · @p.Colaborador (@p.Local)</span></li>
+                <li><span><s>@p.Prato</s> · @(p.ParaTerceiro is null ? p.Colaborador : $"{p.ParaTerceiro} (pedido por {p.Colaborador})") (@p.Local)</span></li>
             }
         </ul>
     </section>
@@ -106,6 +113,7 @@ else
     private DateOnly dia;
     private List<PedidoParaRestaurante> confirmados = [], cancelados = [];
     private TimeOnly? pedidosAte, cancelarAte, entregaAs;
+    private int? limiteDia;
     private string nomeRestaurante = "";
     private Timer? atualizador;
 
@@ -115,7 +123,7 @@ else
         await using (var db = await Banco.CreateDbContextAsync())
         {
             var r = await db.Restaurantes.AsNoTracking().FirstAsync(x => x.Id == RestauranteId);
-            (nomeRestaurante, pedidosAte, cancelarAte, entregaAs) = (r.Nome, r.PedidosAte, r.LimiteCancelamento, r.EntregaAs);
+            (nomeRestaurante, pedidosAte, cancelarAte, entregaAs, limiteDia) = (r.Nome, r.PedidosAte, r.LimiteCancelamento, r.EntregaAs, r.LimitePedidosDia);
         }
         var todos = await PedidosServico.DoRestauranteAsync(RestauranteId, dia);
         confirmados = todos.Where(p => p.Status == StatusPedido.Confirmado).ToList();

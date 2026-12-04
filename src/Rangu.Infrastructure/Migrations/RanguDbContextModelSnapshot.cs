@@ -281,6 +281,10 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<int>("Origem")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ParaTerceiro")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTimeOffset>("RegistradoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -309,7 +313,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("ColaboradorId", "Data")
                         .IsUnique()
-                        .HasFilter("\"Status\" <> 3");
+                        .HasFilter("\"Status\" <> 3 AND \"ParaTerceiro\" IS NULL");
 
                     b.HasIndex("EmpresaId", "RestauranteId", "Data");
 
@@ -567,6 +571,10 @@ namespace Rangu.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("ParaTerceiro")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<Guid>("PratoId")
                         .HasColumnType("uuid");
 
@@ -594,7 +602,7 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.HasIndex("ColaboradorId", "Data")
                         .IsUnique()
-                        .HasFilter("\"Status\" <> 2");
+                        .HasFilter("\"Status\" <> 2 AND \"ParaTerceiro\" IS NULL");
 
                     b.HasIndex("RestauranteId", "Data");
 
@@ -678,6 +686,9 @@ namespace Rangu.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AceitaTerceiros")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
@@ -702,6 +713,9 @@ namespace Rangu.Infrastructure.Migrations
 
                     b.Property<TimeOnly?>("EntregaAs")
                         .HasColumnType("time without time zone");
+
+                    b.Property<int?>("LimitePedidosDia")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Nome")
                         .IsRequired()

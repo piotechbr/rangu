@@ -26,7 +26,8 @@ public record PerfilColaborador(
 
 public record RespostaEntrar(string Token, PerfilColaborador Perfil);
 
-public record ItemHistorico(DateTimeOffset Quando, string Restaurante, decimal ValorSubsidio, decimal ValorDescontar, string Status);
+// ParaTerceiro: refeição pedida para outra pessoa (não desconta na folha).
+public record ItemHistorico(DateTimeOffset Quando, string Restaurante, decimal ValorSubsidio, decimal ValorDescontar, string Status, string? ParaTerceiro = null);
 
 public record Historico(int Ano, int Mes, List<ItemHistorico> Itens, decimal TotalSubsidio, decimal TotalDescontar);
 
@@ -57,6 +58,10 @@ public record RestauranteConveniado(
     string? EntregaAs,
     // Se dá para pedir entrega agora (convênio com entrega e antes do horário limite).
     bool AceitaPedidoAgora,
+    // O restaurante já recebeu o máximo de pedidos que aceita hoje.
+    bool LimiteAtingido,
+    // Se dá para pedir também para outra pessoa (consultor, visitante).
+    bool AceitaTerceiros,
     List<PratoDoCardapio> CardapioHoje);
 
 /// <summary>Prato no cardápio do dia. Fotos são endereços relativos ao app (imagens/{id}).</summary>
@@ -70,7 +75,8 @@ public record PratoDoCardapio(
     string? Foto,
     bool Esgotado);
 
-public record PedidoNovo(Guid PratoId, string? Observacao);
+// ParaTerceiro: nome (ou empresa) da pessoa, quando o pedido é para outra pessoa.
+public record PedidoNovo(Guid PratoId, string? Observacao, string? ParaTerceiro = null);
 
 /// <summary>O pedido de entrega de hoje do colaborador.</summary>
 public record MeuPedido(
@@ -88,4 +94,6 @@ public record MeuPedido(
     // Quanto o colaborador paga na entrega (zero se o prato cabe no benefício).
     decimal ValorAPagar,
     bool PodeCancelar,
+    // Para quem é, quando o pedido é para outra pessoa. Vazio = para o próprio colaborador.
+    string? ParaTerceiro,
     DateTimeOffset CriadoEm);

@@ -44,6 +44,7 @@
                         <div>
                             <strong>@i.Restaurante</strong>
                             <small>@Formato.DiaHora(i.Quando)@(i.Status == "Registrado" ? "" : $" · {i.Status}")</small>
+                            @if (i.ParaTerceiro is { } quem) { <small>Para @quem (convidado da empresa)</small> }
                         </div>
                         <span>@Formato.Reais(i.ValorSubsidio)</span>
                     </li>

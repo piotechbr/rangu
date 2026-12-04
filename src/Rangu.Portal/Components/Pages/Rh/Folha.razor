@@ -12,7 +12,7 @@
 
 <p class="texto-apoio">Quanto descontar de cada colaborador no mês, conforme a regra da empresa (@regra). Refeições canceladas ou em contestação não entram.</p>
 
-@if (linhas.Count == 0)
+@if (linhas.Count == 0 && terceiros.Count == 0)
 {
     <p class="texto-apoio">Nenhuma refeição neste mês.</p>
 }
@@ -34,9 +34,28 @@ else
     </table>
 }
 
+@if (terceiros.Count > 0)
+{
+    <section class="bloco">
+        <h2>Refeições para terceiros</h2>
+        <p class="texto-apoio">Marmitas que colaboradores pediram para outras pessoas (consultores, visitantes). A empresa paga como convidado: não entram no desconto da folha. Também vão numa aba do Excel.</p>
+        <table class="tabela">
+            <thead><tr><th>Dia</th><th>Para</th><th>Pedido por</th><th>Restaurante</th><th class="num">Valor</th></tr></thead>
+            <tbody>
+                @foreach (var t in terceiros)
+                {
+                    <tr><td>@t.Data.ToString("dd/MM")</td><td><strong>@t.ParaQuem</strong></td><td>@t.PedidoPor (@t.Matricula)</td><td>@t.Restaurante</td><td class="num">@t.Valor.ToString("C")</td></tr>
+                }
+            </tbody>
+            <tfoot><tr><th colspan="4">@(terceiros.Count == 1 ? "1 refeição" : $"{terceiros.Count} refeições")</th><th class="num">@terceiros.Sum(t => t.Valor).ToString("C")</th></tr></tfoot>
+        </table>
+    </section>
+}
+
 @code {
     private DateOnly competencia = Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow));
     private List<LinhaFolha> linhas = [];
+    private List<RefeicaoTerceiro> terceiros = [];
     private string empresaNome = "", regra = "";
 
     protected override async Task CarregarAsync()
@@ -53,7 +72,9 @@ else
             };
         }
         await using var escopo = Escopos.CreateAsyncScope();
-        linhas = await escopo.ServiceProvider.GetRequiredService<FechamentoService>().ExportacaoFolhaAsync(EmpresaId, competencia);
+        var fechamentos = escopo.ServiceProvider.GetRequiredService<FechamentoService>();
+        linhas = await fechamentos.ExportacaoFolhaAsync(EmpresaId, competencia);
+        terceiros = await fechamentos.TerceirosAsync(EmpresaId, competencia);
     }
 
     private async Task MudarMesAsync(DateOnly c)
@@ -63,7 +84,7 @@ else
     }
 
     private Task ExcelAsync() =>
-        BaixarAsync($"rangu-folha-{competencia:yyyy-MM}.xlsx", FechamentoService.ParaExcel(linhas, empresaNome, competencia));
+        BaixarAsync($"rangu-folha-{competencia:yyyy-MM}.xlsx", FechamentoService.ParaExcel(linhas, empresaNome, competencia, terceiros));
 
     private Task CsvAsync() =>
         BaixarAsync($"rangu-folha-{competencia:yyyy-MM}.csv", System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(FechamentoService.ParaCsv(linhas))).ToArray());

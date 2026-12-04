@@ -53,6 +53,15 @@
                     <input id="entrega" type="time" class="form-control form-control-lg" @bind="entregaAs" />
                 </div>
             </div>
+            <div class="linha-form">
+                <div>
+                    <label class="form-label" for="limite">Limite de pedidos por dia</label>
+                    <input id="limite" type="number" min="1" max="9999" class="form-control form-control-lg" @bind="limiteDia" placeholder="Sem limite" />
+                    <span class="texto-apoio">Somando todas as empresas. Ao chegar no limite, o app para de aceitar pedidos naquele dia. Vazio = sem limite.</span>
+                </div>
+            </div>
+            <label class="form-check"><input type="checkbox" class="form-check-input" @bind="aceitaTerceiros" /> Aceito pedidos para terceiros</label>
+            <span class="texto-apoio">O colaborador pode pedir também para outra pessoa (um consultor, um visitante), informando o nome ou a empresa dela. A empresa paga como convidado.</span>
             <span class="texto-apoio">Os pedidos só aparecem para empresas cujo convênio inclui entrega.</span>
         }
     </fieldset>
@@ -65,7 +74,8 @@
 @code {
     private string? endereco, telefone, uf, mensagem;
     private string cidade = "";
-    private bool recebePedidos, sucesso;
+    private bool recebePedidos, aceitaTerceiros, sucesso;
+    private int? limiteDia;
     private TimeOnly pedidosAte = new(10, 30), cancelamentosAte = new(10, 30), entregaAs = new(12, 0);
 
     protected override async Task CarregarAsync()
@@ -74,6 +84,7 @@
         var r = await db.Restaurantes.AsNoTracking().FirstAsync(x => x.Id == RestauranteId);
         (endereco, telefone, cidade, uf) = (r.Endereco, r.Telefone, r.Cidade, r.Uf);
         recebePedidos = r.PedidosAte is not null;
+        (limiteDia, aceitaTerceiros) = (r.LimitePedidosDia, r.AceitaTerceiros);
         pedidosAte = r.PedidosAte ?? pedidosAte;
         cancelamentosAte = r.LimiteCancelamento ?? pedidosAte;
         entregaAs = r.EntregaAs ?? entregaAs;
@@ -83,6 +94,7 @@
     {
         if (cidade.Trim() == "") { (sucesso, mensagem) = (false, "Informe a cidade."); return; }
         if (uf is { Length: > 0 } u && u.Trim().Length != 2) { (sucesso, mensagem) = (false, "Use a sigla do estado (ex.: SP)."); return; }
+        if (recebePedidos && limiteDia is < 1) { (sucesso, mensagem) = (false, "O limite de pedidos precisa ser 1 ou mais (ou vazio, sem limite)."); return; }
         if (recebePedidos && (entregaAs < pedidosAte || entregaAs < cancelamentosAte))
         {
             (sucesso, mensagem) = (false, "O horário de entrega precisa ser depois dos limites de pedido e de cancelamento.");
@@ -97,6 +109,8 @@
         r.PedidosAte = recebePedidos ? pedidosAte : null;
         r.CancelamentosAte = recebePedidos ? cancelamentosAte : null;
         r.EntregaAs = recebePedidos ? entregaAs : null;
+        r.LimitePedidosDia = recebePedidos ? limiteDia : null;
+        r.AceitaTerceiros = recebePedidos && aceitaTerceiros;
         await db.SaveChangesAsync();
         (sucesso, mensagem) = (true, "Ajustes salvos.");
     }

@@ -5,6 +5,8 @@ namespace Rangu.Infrastructure;
 
 public record LinhaFolha(string Matricula, string Nome, string? Cpf, string? Setor, int Refeicoes, decimal ValorDescontar);
 
+public record RefeicaoTerceiro(DateOnly Data, string ParaQuem, string PedidoPor, string Matricula, string Restaurante, decimal Valor);
+
 /// <summary>Fechamento mensal: o que cada restaurante cobra de cada empresa, e o que a empresa desconta na folha.</summary>
 public class FechamentoService(RanguDbContext db, TimeProvider relogio)
 {
@@ -91,10 +93,24 @@ public class FechamentoService(RanguDbContext db, TimeProvider relogio)
         var linhas = await db.Consumos
             .Where(c => c.EmpresaId == empresaId && c.Data >= competencia && c.Data < fim && c.Status == StatusConsumo.Valido)
             .GroupBy(c => new { c.ColaboradorId, c.Colaborador!.Matricula, c.Colaborador.Nome, c.Colaborador.Cpf, c.Colaborador.Setor })
-            .Select(g => new LinhaFolha(g.Key.Matricula, g.Key.Nome, g.Key.Cpf, g.Key.Setor, g.Count(), g.Sum(c => c.ValorCobradoColaborador)))
+            .Select(g => new LinhaFolha(g.Key.Matricula, g.Key.Nome, g.Key.Cpf, g.Key.Setor,
+                g.Count(c => c.ParaTerceiro == null), g.Sum(c => c.ValorCobradoColaborador)))
             .ToListAsync(ct);
 
-        return linhas.OrderBy(l => l.Nome).ToList();
+        // Quem só pediu para terceiros não tem nada a descontar: fica fora da folha.
+        return linhas.Where(l => l.Refeicoes > 0 || l.ValorDescontar > 0).OrderBy(l => l.Nome).ToList();
+    }
+
+    /// <summary>Refeições pedidas para terceiros (convidados) na competência: a empresa paga, sem desconto na folha.</summary>
+    public async Task<List<RefeicaoTerceiro>> TerceirosAsync(Guid empresaId, DateOnly competencia, CancellationToken ct = default)
+    {
+        competencia = Regras.Competencia(competencia);
+        var fim = competencia.AddMonths(1);
+        return await db.Consumos
+            .Where(c => c.EmpresaId == empresaId && c.Data >= competencia && c.Data < fim && c.Status == StatusConsumo.Valido && c.ParaTerceiro != null)
+            .OrderBy(c => c.Data).ThenBy(c => c.RegistradoEm)
+            .Select(c => new RefeicaoTerceiro(c.Data, c.ParaTerceiro!, c.Colaborador!.Nome, c.Colaborador.Matricula, c.Restaurante!.Nome, c.ValorSubsidio))
+            .ToListAsync(ct);
     }
 
     public static string ParaCsv(IEnumerable<LinhaFolha> linhas)
@@ -105,7 +121,7 @@ public class FechamentoService(RanguDbContext db, TimeProvider relogio)
         return sb.ToString();
     }
 
-    public static byte[] ParaExcel(IEnumerable<LinhaFolha> linhas, string empresa, DateOnly competencia)
+    public static byte[] ParaExcel(IEnumerable<LinhaFolha> linhas, string empresa, DateOnly competencia, IReadOnlyList<RefeicaoTerceiro>? terceiros = null)
     {
         using var wb = new ClosedXML.Excel.XLWorkbook();
         var ws = wb.AddWorksheet("Folha");
@@ -132,6 +148,31 @@ public class FechamentoService(RanguDbContext db, TimeProvider relogio)
         ws.Cell(r, 6).FormulaA1 = $"SUM(F4:F{r - 1})";
         ws.Range(4, 6, r, 6).Style.NumberFormat.Format = "R$ #,##0.00";
         ws.Columns().AdjustToContents();
+
+        if (terceiros is { Count: > 0 })
+        {
+            var wt = wb.AddWorksheet("Terceiros");
+            wt.Cell(1, 1).Value = "Refeições para terceiros (a empresa paga; não descontar na folha)";
+            wt.Cell(1, 1).Style.Font.Bold = true;
+            string[] cab = ["Dia", "Para", "Pedido por", "Matrícula", "Restaurante", "Valor"];
+            for (var i = 0; i < cab.Length; i++) wt.Cell(3, i + 1).Value = cab[i];
+            wt.Row(3).Style.Font.Bold = true;
+            var t = 4;
+            foreach (var x in terceiros)
+            {
+                wt.Cell(t, 1).Value = x.Data.ToDateTime(TimeOnly.MinValue);
+                wt.Cell(t, 2).Value = x.ParaQuem;
+                wt.Cell(t, 3).Value = x.PedidoPor;
+                wt.Cell(t, 4).SetValue(x.Matricula);
+                wt.Cell(t, 5).Value = x.Restaurante;
+                wt.Cell(t, 6).Value = x.Valor;
+                t++;
+            }
+            wt.Range(4, 1, t, 1).Style.NumberFormat.Format = "dd/mm/yyyy";
+            wt.Range(4, 6, t, 6).Style.NumberFormat.Format = "R$ #,##0.00";
+            wt.Columns().AdjustToContents();
+        }
+
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();

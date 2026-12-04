@@ -119,7 +119,7 @@ public class ConsumoService(RanguDbContext db, TimeProvider relogio)
 
     private Task<Consumo?> UsoDoDiaAsync(Guid colaboradorId, DateOnly dia, CancellationToken ct) =>
         db.Consumos.Include(c => c.Restaurante)
-            .FirstOrDefaultAsync(c => c.ColaboradorId == colaboradorId && c.Data == dia && c.Status != StatusConsumo.Cancelado, ct);
+            .FirstOrDefaultAsync(c => c.ColaboradorId == colaboradorId && c.Data == dia && c.Status != StatusConsumo.Cancelado && c.ParaTerceiro == null, ct);
 
     private static ResultadoConsumo JaUsou(ColaboradorIdentificado colaborador, Consumo? uso)
     {

@@ -37,7 +37,11 @@ public class Pedido
     public StatusPedido Status { get; set; } = StatusPedido.Confirmado;
     public DateTimeOffset? CanceladoEm { get; set; }
 
+    /// <summary>Para quem é a marmita, quando o colaborador pede para outra pessoa. Vazio = para ele mesmo.</summary>
+    public string? ParaTerceiro { get; set; }
+
     public Guid ConsumoId { get; set; }
 
     public const int TamanhoObservacao = 200;
+    public const int TamanhoTerceiro = 100;
 }

@@ -13,12 +13,16 @@
         {
             <div class="alert alert-success" role="status">@aviso</div>
         }
-
-        @if (pedido is { } meu)
+        @if (erroCancelamento is not null)
         {
-            <section class="meu-pedido" aria-label="Seu pedido de hoje">
+            <div class="alert alert-danger" role="alert">@erroCancelamento</div>
+        }
+
+        @foreach (var meu in pedidos)
+        {
+            <section class="meu-pedido @(meu.ParaTerceiro is null ? "" : "terceiro")" aria-label="@(meu.ParaTerceiro is null ? "Seu pedido de hoje" : $"Pedido para {meu.ParaTerceiro}")">
                 <div class="meu-pedido-topo">
-                    <span class="selo ok">Pedido confirmado</span>
+                    <span class="selo ok">@(meu.ParaTerceiro is null ? "Seu pedido" : $"Para {meu.ParaTerceiro}")</span>
                     <span class="apoio">@meu.Restaurante</span>
                 </div>
                 <div class="prato-nome">@meu.Prato</div>
@@ -30,17 +34,17 @@
                 </dl>
                 @if (meu.PodeCancelar)
                 {
-                    @if (confirmandoCancelamento)
+                    @if (cancelando == meu.Id)
                     {
                         <p class="pergunta">Cancelar este pedido?</p>
                         <div class="botoes-lado">
-                            <button class="btn btn-outline-secondary btn-lg" @onclick="() => confirmandoCancelamento = false" disabled="@ocupado">Não</button>
-                            <button class="btn btn-danger btn-lg" @onclick="CancelarAsync" disabled="@ocupado">Sim, cancelar</button>
+                            <button class="btn btn-outline-secondary btn-lg" @onclick="() => cancelando = null" disabled="@ocupado">Não</button>
+                            <button class="btn btn-danger btn-lg" @onclick="() => CancelarAsync(meu)" disabled="@ocupado">Sim, cancelar</button>
                         </div>
                     }
                     else
                     {
-                        <button class="btn btn-outline-secondary btn-lg w-100" @onclick="() => confirmandoCancelamento = true">Cancelar pedido</button>
+                        <button class="btn btn-outline-secondary btn-lg w-100" @onclick="() => cancelando = meu.Id">Cancelar pedido</button>
                         <p class="apoio pequeno">Dá para cancelar até as @meu.CancelarAte.</p>
                     }
                 }
@@ -115,34 +119,76 @@
     {
         <div class="fundo-folha" @onclick="Fechar"></div>
         <section class="folha" role="dialog" aria-modal="true" aria-labelledby="titulo-pedido">
-            <button type="button" class="btn btn-link voltar-folha" @onclick="Fechar">‹ Voltar ao cardápio</button>
-            @if (esc.Foto is not null)
+            @if (!revisando)
             {
-                <img src="@esc.Foto" alt="" class="foto-folha" />
+                <button type="button" class="btn btn-link voltar-folha" @onclick="Fechar">‹ Voltar ao cardápio</button>
+                @if (esc.Foto is not null)
+                {
+                    <img src="@esc.Foto" alt="" class="foto-folha" />
+                }
+                <h2 id="titulo-pedido">@esc.Nome</h2>
+                <div class="apoio">@re.Nome</div>
+                @if (esc.Itens.Count > 0) { <div class="prato-itens">@string.Join(" · ", esc.Itens)</div> }
+                @if (esc.Descricao is not null) { <div class="apoio">@esc.Descricao</div> }
+
+                @if (re.AceitaTerceiros)
+                {
+                    @if (MeuProprio is not null)
+                    {
+                        <p class="aviso-terceiro">Você já pediu a sua marmita hoje. Este pedido é para outra pessoa.</p>
+                    }
+                    else
+                    {
+                        <div class="escolha-para" role="radiogroup" aria-label="Para quem é o pedido">
+                            <button type="button" role="radio" aria-checked="@(!paraOutra)" class="@(!paraOutra ? "ativo" : "")" @onclick="() => paraOutra = false">Para mim</button>
+                            <button type="button" role="radio" aria-checked="@paraOutra" class="@(paraOutra ? "ativo" : "")" @onclick="() => paraOutra = true">Para outra pessoa</button>
+                        </div>
+                    }
+                    @if (paraOutra)
+                    {
+                        <label class="form-label" for="terceiro">Nome ou empresa de quem vai receber *</label>
+                        <input id="terceiro" class="form-control form-control-lg" maxlength="100" @bind="terceiro" @bind:event="oninput"
+                               placeholder="Ex.: João Souza – Consultoria XYZ" autocomplete="off" />
+                    }
+                }
+
+                <dl class="pedido-dados">
+                    <dt>Entrega</dt><dd>@(re.EntregaAs is null ? "no horário do restaurante" : $"às {re.EntregaAs}") · @LocalDeEntrega(p)</dd>
+                    <dt>Valor</dt><dd>@Valor(esc, p)</dd>
+                </dl>
+
+                <label class="form-label" for="obs">Observação (opcional)</label>
+                <textarea id="obs" class="form-control form-control-lg" rows="3" maxlength="200" @bind="observacao" @bind:event="oninput"
+                          placeholder="Ex.: sem cebola, molho à parte"></textarea>
+                <div class="apoio pequeno contador">@(observacao?.Length ?? 0)/200</div>
+
+                @if (erroPedido is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@erroPedido</div>
+                }
+                <button class="btn btn-primary btn-lg w-100" @onclick="Revisar">Continuar</button>
+                <p class="apoio pequeno">Pedidos até as @re.PedidosAte. Você pode cancelar até as @re.CancelarAte.</p>
             }
-            <h2 id="titulo-pedido">@esc.Nome</h2>
-            <div class="apoio">@re.Nome</div>
-            @if (esc.Itens.Count > 0) { <div class="prato-itens">@string.Join(" · ", esc.Itens)</div> }
-            @if (esc.Descricao is not null) { <div class="apoio">@esc.Descricao</div> }
-
-            <dl class="pedido-dados">
-                <dt>Entrega</dt><dd>@(re.EntregaAs is null ? "no horário do restaurante" : $"às {re.EntregaAs}") · @LocalDeEntrega(p)</dd>
-                <dt>Valor</dt><dd>@Valor(esc, p)</dd>
-            </dl>
-
-            <label class="form-label" for="obs">Observação (opcional)</label>
-            <textarea id="obs" class="form-control form-control-lg" rows="3" maxlength="200" @bind="observacao" @bind:event="oninput"
-                      placeholder="Ex.: sem cebola, molho à parte"></textarea>
-            <div class="apoio pequeno contador">@(observacao?.Length ?? 0)/200</div>
-
-            @if (erroPedido is not null)
+            else
             {
-                <div class="alert alert-danger" role="alert">@erroPedido</div>
+                <h2 id="titulo-pedido">Confirma o pedido?</h2>
+                <dl class="pedido-dados resumo">
+                    <dt>Prato</dt><dd><strong>@esc.Nome</strong> · @re.Nome</dd>
+                    <dt>Para</dt><dd>@(paraOutra ? Limpo(terceiro) : "Você")</dd>
+                    <dt>Entrega</dt><dd>@(re.EntregaAs is null ? "no horário do restaurante" : $"às {re.EntregaAs}") · @LocalDeEntrega(p)</dd>
+                    <dt>Valor</dt><dd>@Valor(esc, p)</dd>
+                    @if (!string.IsNullOrWhiteSpace(observacao)) { <dt>Obs.</dt><dd>@observacao.Trim()</dd> }
+                </dl>
+                @if (erroPedido is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@erroPedido</div>
+                }
+                <div class="botoes-lado">
+                    <button class="btn btn-outline-secondary btn-lg" @onclick="() => revisando = false" disabled="@ocupado">Voltar</button>
+                    <button class="btn btn-primary btn-lg" @onclick="ConfirmarAsync" disabled="@ocupado">@(ocupado ? "Enviando…" : "Sim, confirmar")</button>
+                </div>
+                <p class="apoio pequeno">Você pode cancelar até as @re.CancelarAte.</p>
             }
-            <button class="btn btn-primary btn-lg w-100" @onclick="ConfirmarAsync" disabled="@ocupado">
-                @(ocupado ? "Enviando…" : "Confirmar pedido")
-            </button>
-            <p class="apoio pequeno">Pedidos até as @re.PedidosAte. Você pode cancelar até as @re.CancelarAte.</p>
         </section>
     }
 
@@ -151,22 +197,26 @@
 
 @code {
     private List<RestauranteConveniado>? restaurantes;
-    private MeuPedido? pedido;
-    private string? erro, erroPedido, aviso, observacao;
+    private List<MeuPedido> pedidos = [];
+    private string? erro, erroPedido, erroCancelamento, aviso, observacao, terceiro;
     private PratoDoCardapio? escolhido;
     private RestauranteConveniado? restauranteEscolhido;
-    private bool ocupado, confirmandoCancelamento, rolou;
+    private Guid? cancelando;
+    private bool ocupado, rolou, paraOutra, revisando;
+
+    // O pedido do próprio colaborador (o benefício do dia); os outros são para terceiros.
+    private MeuPedido? MeuProprio => pedidos.FirstOrDefault(x => x.ParaTerceiro is null);
 
     protected override async Task AoAbrirAsync() => await CarregarAsync();
 
     private async Task CarregarAsync()
     {
         var lista = Api.RestaurantesAsync();
-        var meu = Api.PedidoDeHojeAsync();
+        var meus = Api.PedidosDeHojeAsync();
         var r = await lista;
         restaurantes = r.Valor;
         erro = r.SemInternet ? "Sem internet. O cardápio aparece quando a conexão voltar." : r.Erro;
-        pedido = (await meu).Valor;
+        pedidos = (await meus).Valor ?? [];
     }
 
     protected override async Task OnAfterRenderAsync(bool primeira)
@@ -179,22 +229,40 @@
         }
     }
 
+    // Sem pedido próprio: pede para si. Já com o dele: só se o restaurante aceita pedido para terceiros.
     private bool PodePedir(RestauranteConveniado r, PratoDoCardapio prato) =>
-        r.AceitaPedidoAgora && !prato.Esgotado && pedido is null;
+        r.AceitaPedidoAgora && !prato.Esgotado && (MeuProprio is null || r.AceitaTerceiros);
 
     private string InfoEntrega(RestauranteConveniado r) =>
         r.Delivery && !r.DaMinhaFilial ? "Entrega só para outras filiais. No local, o benefício vale normalmente."
         : r.PedidosAte is null ? "Só para comer no local."
+        : r.LimiteAtingido ? "O restaurante já recebeu todos os pedidos que aceita hoje. No local, o benefício vale normalmente."
         : !r.AceitaPedidoAgora ? $"Pedidos para entrega encerrados hoje (até as {r.PedidosAte})."
-        : pedido is not null ? $"Entrega: pedidos até as {r.PedidosAte}."
+        : MeuProprio is not null && r.AceitaTerceiros ? $"Toque no prato para pedir para outra pessoa. Pedidos até as {r.PedidosAte}."
+        : MeuProprio is not null ? $"Entrega: pedidos até as {r.PedidosAte}."
         : $"Toque no prato para pedir entrega. Pedidos até as {r.PedidosAte}" + (r.EntregaAs is null ? "." : $", entrega às {r.EntregaAs}.");
 
     private void Abrir(RestauranteConveniado r, PratoDoCardapio prato)
     {
-        (restauranteEscolhido, escolhido, observacao, erroPedido, aviso) = (r, prato, null, null, null);
+        (restauranteEscolhido, escolhido, observacao, terceiro, erroPedido, aviso, erroCancelamento) = (r, prato, null, null, null, null, null);
+        paraOutra = MeuProprio is not null;
+        revisando = false;
     }
 
-    private void Fechar() => (escolhido, restauranteEscolhido) = (null, null);
+    private void Fechar() => (escolhido, restauranteEscolhido, revisando) = (null, null, false);
+
+    private void Revisar()
+    {
+        erroPedido = null;
+        if (paraOutra && Limpo(terceiro) == "")
+        {
+            erroPedido = "Informe o nome ou a empresa de quem vai receber.";
+            return;
+        }
+        revisando = true;
+    }
+
+    private static string Limpo(string? t) => string.Join(' ', (t ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private static string LocalDeEntrega(PerfilColaborador p) => p.Empresa;
 
@@ -208,13 +276,13 @@
         if (escolhido is null) return;
         ocupado = true;
         erroPedido = null;
-        var r = await Api.PedirAsync(new PedidoNovo(escolhido.Id, observacao));
+        var r = await Api.PedirAsync(new PedidoNovo(escolhido.Id, observacao, paraOutra ? Limpo(terceiro) : null));
         ocupado = false;
         if (r.Valor is { } ok)
         {
-            pedido = ok;
-            aviso = "Pedido confirmado!";
+            aviso = ok.ParaTerceiro is null ? "Pedido confirmado!" : $"Pedido para {ok.ParaTerceiro} confirmado!";
             Fechar();
+            await CarregarAsync();
             await JS.InvokeVoidAsync("window.scrollTo", 0, 0);
         }
         else
@@ -223,21 +291,23 @@
         }
     }
 
-    private async Task CancelarAsync()
+    private async Task CancelarAsync(MeuPedido pedido)
     {
-        if (pedido is null) return;
         ocupado = true;
+        erroCancelamento = null;
         var r = await Api.CancelarPedidoAsync(pedido.Id);
         ocupado = false;
-        confirmandoCancelamento = false;
+        cancelando = null;
         if (r.Ok)
         {
-            aviso = "Pedido cancelado. Você pode escolher outro prato até o horário limite.";
+            aviso = pedido.ParaTerceiro is null
+                ? "Pedido cancelado. Você pode escolher outro prato até o horário limite."
+                : $"Pedido para {pedido.ParaTerceiro} cancelado.";
             await CarregarAsync();
         }
         else
         {
-            erro = r.Erro;
+            erroCancelamento = r.Erro;
         }
     }
 }

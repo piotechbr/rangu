@@ -18,7 +18,7 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     private async Task<(Colaborador c, Restaurante r, Prato barato, Prato caro, Prato esgotado)> CenarioAsync(
-        bool delivery = true, TimeOnly? limite = null, TimeOnly? cancelamentos = null)
+        bool delivery = true, TimeOnly? limite = null, TimeOnly? cancelamentos = null, int? limiteDia = null, bool terceiros = false)
     {
         await using var db = pg.NovoContexto();
         var s = Random.Shared.NextInt64(10_000_000_000_000, 99_999_999_999_999).ToString();
@@ -27,7 +27,7 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var r = new Restaurante
         {
             Nome = "Cantina", Cnpj = s, PedidosAte = limite ?? new TimeOnly(10, 30), CancelamentosAte = cancelamentos,
-            EntregaAs = new TimeOnly(12, 0),
+            EntregaAs = new TimeOnly(12, 0), LimitePedidosDia = limiteDia, AceitaTerceiros = terceiros,
         };
         var c = new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Ana", Matricula = "1" };
         var barato = new Prato { RestauranteId = r.Id, Nome = "Marmita", Itens = ["Arroz", "Feijão"] };
@@ -90,7 +90,7 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var p = (await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null))).Pedido!;
 
         Assert.Null(await s.CancelarAsync(c.Id, p.Id));
-        Assert.Null(await s.DeHojeAsync(c.Id));
+        Assert.Empty(await s.DeHojeAsync(c.Id));
         await using (var db = pg.NovoContexto())
             Assert.Equal(StatusConsumo.Cancelado, (await db.Consumos.SingleAsync(x => x.ColaboradorId == c.Id)).Status);
 
@@ -105,7 +105,7 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
         _relogio.Agora = DateTimeOffset.Parse("2026-12-03T13:31:00Z"); // 10:31 em Brasília
         Assert.Contains("limite", await Servico().CancelarAsync(c.Id, p.Id));
-        Assert.False((await Servico().DeHojeAsync(c.Id))!.PodeCancelar);
+        Assert.False(Assert.Single(await Servico().DeHojeAsync(c.Id)).PodeCancelar);
 
         var (outro, _, barato2, _, _) = await CenarioAsync();
         Assert.Contains("encerraram", (await Servico().PedirAsync(outro.Id, new PedidoNovo(barato2.Id, null))).Erro);
@@ -144,6 +144,75 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var (outro, _, _, _, _) = await CenarioAsync();
         var p = (await Servico().PedirAsync(c.Id, new PedidoNovo(barato.Id, null))).Pedido!;
         Assert.NotNull(await Servico().CancelarAsync(outro.Id, p.Id));
-        Assert.NotNull(await Servico().DeHojeAsync(c.Id));
+        Assert.Single(await Servico().DeHojeAsync(c.Id));
+    }
+
+    [Fact]
+    public async Task Pede_para_terceiros_alem_do_proprio_e_a_empresa_paga_como_convidado()
+    {
+        var (c, r, barato, caro, _) = await CenarioAsync(terceiros: true);
+        await using (var db = pg.NovoContexto())
+        {
+            var e = await db.Empresas.SingleAsync(x => x.Id == c.EmpresaId);
+            (e.CobrancaColaborador, e.ValorCobranca) = (TipoCobrancaColaborador.ValorFixo, 5m);
+            await db.SaveChangesAsync();
+        }
+        var s = Servico();
+
+        // Primeiro para outra pessoa: não usa o benefício dele, que continua livre.
+        var consultor = await s.PedirAsync(c.Id, new PedidoNovo(caro.Id, "sem sal", "  João   Souza – XYZ "));
+        Assert.Null(consultor.Erro);
+        Assert.Equal("João Souza – XYZ", consultor.Pedido!.ParaTerceiro);
+        Assert.Null((await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null))).Erro);
+        Assert.Null((await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null, "Maria (visitante)"))).Erro);
+        Assert.Contains("já fez o pedido", (await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null))).Erro);
+
+        var hoje = await s.DeHojeAsync(c.Id);
+        Assert.Equal([null, "João Souza – XYZ", "Maria (visitante)"], hoje.Select(x => x.ParaTerceiro));
+
+        await using var db2 = pg.NovoContexto();
+        var consumos = await db2.Consumos.Where(x => x.ColaboradorId == c.Id).ToListAsync();
+        Assert.Equal(3, consumos.Count);
+        Assert.Equal(5m, consumos.Single(x => x.ParaTerceiro == null).ValorCobradoColaborador);
+        Assert.All(consumos.Where(x => x.ParaTerceiro != null), x => Assert.Equal(0m, x.ValorCobradoColaborador));
+
+        var lista = await s.DoRestauranteAsync(r.Id, Hoje);
+        Assert.Equal(2, lista.Count(x => x.ParaTerceiro is not null));
+
+        var fechamentos = new FechamentoService(db2, _relogio);
+        var folha = Assert.Single(await fechamentos.ExportacaoFolhaAsync(c.EmpresaId, Hoje));
+        Assert.Equal((1, 5m), (folha.Refeicoes, folha.ValorDescontar));
+        var convidados = await fechamentos.TerceirosAsync(c.EmpresaId, Hoje);
+        Assert.Equal(["João Souza – XYZ", "Maria (visitante)"], convidados.Select(x => x.ParaQuem));
+        Assert.Equal("Ana", convidados[0].PedidoPor);
+    }
+
+    [Fact]
+    public async Task Sem_permissao_do_restaurante_ou_sem_nome_nao_pede_para_terceiro()
+    {
+        var (c, _, barato, _, _) = await CenarioAsync();
+        Assert.Contains("não aceita pedidos para outras pessoas", (await Servico().PedirAsync(c.Id, new PedidoNovo(barato.Id, null, "João"))).Erro);
+
+        var (c2, _, barato2, _, _) = await CenarioAsync(terceiros: true);
+        Assert.Contains("Informe o nome", (await Servico().PedirAsync(c2.Id, new PedidoNovo(barato2.Id, null, "   "))).Erro);
+    }
+
+    [Fact]
+    public async Task Limite_de_pedidos_do_dia_do_restaurante()
+    {
+        var (c, r, barato, _, _) = await CenarioAsync(limiteDia: 2, terceiros: true);
+        var s = Servico();
+        Assert.Null((await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null))).Erro);
+        var segundo = (await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null, "Consultor"))).Pedido!;
+        Assert.Contains("todos os pedidos", (await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null, "Outro"))).Erro);
+
+        var cardapio = new CardapioService(new FabricaDeTeste(pg));
+        var visto = Assert.Single(await cardapio.ConveniadosAsync(c.Id, _relogio.GetUtcNow()), x => x.Id == r.Id);
+        Assert.True(visto.LimiteAtingido);
+        Assert.False(visto.AceitaPedidoAgora);
+
+        // Cancelou um: abre vaga de novo.
+        Assert.Null(await s.CancelarAsync(c.Id, segundo.Id));
+        Assert.Null((await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null, "Outro"))).Erro);
     }
 }

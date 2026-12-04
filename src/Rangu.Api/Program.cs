@@ -100,9 +100,9 @@ logado.MapPost("/senha", async (PedidoTrocarSenha p, ClaimsPrincipal u, AcessoCo
 logado.MapGet("/restaurantes", async (ClaimsPrincipal u, CardapioService s, TimeProvider relogio, CancellationToken ct) =>
     Results.Ok(await s.ConveniadosAsync(Id(u), relogio.GetUtcNow(), ct)));
 
-// Pedido de entrega: um por dia, até o horário limite do restaurante.
-logado.MapGet("/pedido-hoje", async (ClaimsPrincipal u, PedidoService s, CancellationToken ct) =>
-    await s.DeHojeAsync(Id(u), ct) is { } p ? Results.Ok(p) : Results.NoContent());
+// Pedidos de entrega: um para si por dia (e outros para terceiros, se o restaurante aceitar), até o horário limite.
+logado.MapGet("/pedidos-hoje", async (ClaimsPrincipal u, PedidoService s, CancellationToken ct) =>
+    Results.Ok(await s.DeHojeAsync(Id(u), ct)));
 
 logado.MapPost("/pedidos", async (PedidoNovo novo, ClaimsPrincipal u, PedidoService s, CancellationToken ct) =>
 {

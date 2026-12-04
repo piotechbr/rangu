@@ -106,9 +106,10 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
             e.Property(x => x.ValorSubsidio).HasPrecision(10, 2);
             e.Property(x => x.ValorCobradoColaborador).HasPrecision(10, 2);
             e.Property(x => x.MotivoContestacao).HasMaxLength(500);
-            // Um uso do subsídio por colaborador por dia (cancelados não contam). Garantido pelo banco.
+            // Um uso do subsídio por colaborador por dia (cancelados e refeições para terceiros não contam). Garantido pelo banco.
             e.HasIndex(x => new { x.ColaboradorId, x.Data }).IsUnique()
-                .HasFilter($"\"Status\" <> {(int)StatusConsumo.Cancelado}");
+                .HasFilter($"\"Status\" <> {(int)StatusConsumo.Cancelado} AND \"ParaTerceiro\" IS NULL");
+            e.Property(x => x.ParaTerceiro).HasMaxLength(Pedido.TamanhoTerceiro);
             e.HasIndex(x => new { x.EmpresaId, x.RestauranteId, x.Data });
             e.HasOne(x => x.Colaborador).WithMany().HasForeignKey(x => x.ColaboradorId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Restaurante).WithMany().HasForeignKey(x => x.RestauranteId).OnDelete(DeleteBehavior.Restrict);
@@ -145,9 +146,10 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
             e.Property(x => x.LocalEntrega).HasMaxLength(200);
             e.Property(x => x.Preco).HasPrecision(10, 2);
             e.Property(x => x.ValorAPagar).HasPrecision(10, 2);
-            // Um pedido por colaborador por dia (cancelados não contam). Garantido pelo banco.
+            // Um pedido para si por colaborador por dia (cancelados e pedidos para terceiros não contam). Garantido pelo banco.
             e.HasIndex(x => new { x.ColaboradorId, x.Data }).IsUnique()
-                .HasFilter($"\"Status\" <> {(int)StatusPedido.Cancelado}");
+                .HasFilter($"\"Status\" <> {(int)StatusPedido.Cancelado} AND \"ParaTerceiro\" IS NULL");
+            e.Property(x => x.ParaTerceiro).HasMaxLength(Pedido.TamanhoTerceiro);
             e.HasIndex(x => new { x.RestauranteId, x.Data });
             e.HasOne(x => x.Colaborador).WithMany().HasForeignKey(x => x.ColaboradorId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Restaurante).WithMany().HasForeignKey(x => x.RestauranteId).OnDelete(DeleteBehavior.Restrict);

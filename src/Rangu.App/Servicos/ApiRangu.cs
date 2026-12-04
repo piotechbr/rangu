@@ -28,7 +28,7 @@ public class ApiRangu(HttpClient http, Sessao sessao, NavigationManager nav)
     public Task<Resposta<List<RestauranteConveniado>>> RestaurantesAsync() =>
         EnviarAsync<List<RestauranteConveniado>>(HttpMethod.Get, "api/colaborador/restaurantes");
 
-    public Task<Resposta<MeuPedido>> PedidoDeHojeAsync() => EnviarAsync<MeuPedido>(HttpMethod.Get, "api/colaborador/pedido-hoje");
+    public Task<Resposta<List<MeuPedido>>> PedidosDeHojeAsync() => EnviarAsync<List<MeuPedido>>(HttpMethod.Get, "api/colaborador/pedidos-hoje");
 
     public Task<Resposta<MeuPedido>> PedirAsync(PedidoNovo p) => EnviarAsync<MeuPedido>(HttpMethod.Post, "api/colaborador/pedidos", p);
 
