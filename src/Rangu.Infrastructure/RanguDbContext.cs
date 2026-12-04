@@ -33,6 +33,9 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
     public DbSet<Convenio> Convenios => Set<Convenio>();
     public DbSet<Consumo> Consumos => Set<Consumo>();
     public DbSet<Fechamento> Fechamentos => Set<Fechamento>();
+    public DbSet<Prato> Pratos => Set<Prato>();
+    public DbSet<PratoNaData> PratosNaData => Set<PratoNaData>();
+    public DbSet<Imagem> Imagens => Set<Imagem>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -102,6 +105,23 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
         {
             e.Property(x => x.Total).HasPrecision(12, 2);
             e.HasIndex(x => new { x.EmpresaId, x.RestauranteId, x.Competencia }).IsUnique();
+        });
+
+        b.Entity<Prato>(e =>
+        {
+            e.Property(x => x.Nome).HasMaxLength(120);
+            e.Property(x => x.Descricao).HasMaxLength(500);
+            e.Property(x => x.Preco).HasPrecision(10, 2);
+            e.HasIndex(x => x.RestauranteId);
+            e.HasOne(x => x.Restaurante).WithMany().HasForeignKey(x => x.RestauranteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Imagem>().WithMany().HasForeignKey(x => x.ImagemId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<PratoNaData>(e =>
+        {
+            e.HasKey(x => new { x.PratoId, x.Data });
+            e.HasIndex(x => x.Data);
+            e.HasOne<Prato>().WithMany().HasForeignKey(x => x.PratoId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

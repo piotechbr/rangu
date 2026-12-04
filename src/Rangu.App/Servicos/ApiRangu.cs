@@ -25,6 +25,9 @@ public class ApiRangu(HttpClient http, Sessao sessao, NavigationManager nav)
     public Task<Resposta<Historico>> HistoricoAsync(int ano, int mes) =>
         EnviarAsync<Historico>(HttpMethod.Get, $"api/colaborador/historico?ano={ano}&mes={mes}");
 
+    public Task<Resposta<List<RestauranteConveniado>>> RestaurantesAsync() =>
+        EnviarAsync<List<RestauranteConveniado>>(HttpMethod.Get, "api/colaborador/restaurantes");
+
     public Task<Resposta<object>> TrocarSenhaAsync(PedidoTrocarSenha p) => EnviarAsync<object>(HttpMethod.Post, "api/colaborador/senha", p);
 
     private async Task<Resposta<T>> EnviarAsync<T>(HttpMethod metodo, string url, object? corpo = null)

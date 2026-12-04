@@ -1,0 +1,77 @@
+@page "/restaurantes"
+@inherits PaginaLogada
+
+<PageTitle>Restaurantes – Rangu</PageTitle>
+
+@if (Pronta && Sessao.Perfil is { } p)
+{
+    <main class="tela">
+        <CartaoPessoa Perfil="p" />
+        <h1>Restaurantes</h1>
+        <p class="apoio">Onde você pode usar o benefício da @p.Empresa.</p>
+
+        @if (erro is not null)
+        {
+            <div class="alert alert-warning" role="alert">@erro</div>
+        }
+        else if (restaurantes is null)
+        {
+            <p class="apoio">Carregando…</p>
+        }
+        else if (restaurantes.Count == 0)
+        {
+            <p class="apoio">Nenhum restaurante conveniado no momento. Fale com o RH.</p>
+        }
+        else
+        {
+            @foreach (var r in restaurantes)
+            {
+                <section class="restaurante" aria-label="@r.Nome">
+                    <h2>@r.Nome</h2>
+                    <div class="modos">
+                        @if (r.Presencial) { <span class="selo">Comer no local</span> }
+                        @if (r.Delivery) { <span class="selo">Entrega</span> }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(r.Endereco))
+                    {
+                        <p class="endereco">@r.Endereco</p>
+                    }
+                    <div class="acoes-restaurante">
+                        @if (!string.IsNullOrWhiteSpace(r.Endereco))
+                        {
+                            <a class="btn btn-primary" href="@ComoChegar(r)" target="_blank" rel="noopener">Como chegar</a>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(r.Telefone))
+                        {
+                            <a class="btn btn-outline-secondary" href="tel:@SoDigitos(r.Telefone)">Ligar @r.Telefone</a>
+                        }
+                        <a class="btn btn-outline-secondary" href="cardapio#r-@r.Id">
+                            Cardápio de hoje (@Quantidade(r.CardapioHoje.Count(x => !x.Esgotado)))
+                        </a>
+                    </div>
+                </section>
+            }
+        }
+    </main>
+    <NavegacaoInferior />
+}
+
+@code {
+    private List<RestauranteConveniado>? restaurantes;
+    private string? erro;
+
+    protected override async Task AoAbrirAsync()
+    {
+        var r = await Api.RestaurantesAsync();
+        restaurantes = r.Valor;
+        erro = r.SemInternet ? "Sem internet. A lista aparece quando a conexão voltar." : r.Erro;
+    }
+
+    // Abre o Google Maps (app ou site) já com a rota até o endereço.
+    private static string ComoChegar(RestauranteConveniado r) =>
+        "https://www.google.com/maps/dir/?api=1&destination=" + Uri.EscapeDataString(r.Endereco!);
+
+    private static string SoDigitos(string t) => new(t.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray());
+
+    private static string Quantidade(int n) => n == 1 ? "1 prato" : $"{n} pratos";
+}

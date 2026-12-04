@@ -17,6 +17,33 @@ public static class DadosDemo
         await db.Database.MigrateAsync();
         if (!await db.Empresas.AnyAsync()) await CriarEmpresaDemoAsync(scope.ServiceProvider, db);
         await CriarSegundaEmpresaAsync(db);
+        await CriarCardapioDemoAsync(db);
+    }
+
+    /// <summary>Endereço e alguns pratos no Restaurante Demo, para ver o cardápio no portal e no app.</summary>
+    private static async Task CriarCardapioDemoAsync(RanguDbContext db)
+    {
+        var r = await db.Restaurantes.FirstAsync(x => x.Cnpj == "22222222000191");
+        if (await db.Pratos.AnyAsync(p => p.RestauranteId == r.Id)) return;
+        r.Endereco ??= "Av. Paulista, 1000 - Bela Vista, São Paulo - SP";
+        r.Telefone ??= "(11) 3333-4444";
+        var doDia = new Prato
+        {
+            RestauranteId = r.Id, Nome = "Bife à parmegiana", Disponibilidade = DisponibilidadePrato.DatasEscolhidas,
+            Itens = ["Arroz", "Fritas", "Bife à parmegiana", "Salada"],
+        };
+        db.Pratos.AddRange(
+            new Prato { RestauranteId = r.Id, Nome = "Marmita de frango grelhado", Itens = ["Arroz", "Feijão", "Frango grelhado", "Salada"] },
+            new Prato { RestauranteId = r.Id, Nome = "Marmita fitness", Itens = ["Arroz integral", "Legumes", "Tilápia"], Preco = 29.90m },
+            new Prato
+            {
+                RestauranteId = r.Id, Nome = "Feijoada", Disponibilidade = DisponibilidadePrato.DiasDaSemana,
+                DiasSemana = Prato.Bit(DayOfWeek.Wednesday) | Prato.Bit(DayOfWeek.Saturday),
+                Itens = ["Arroz", "Feijoada", "Couve", "Farofa", "Laranja"], Descricao = "Só às quartas e sábados",
+            },
+            doDia);
+        db.PratosNaData.Add(new PratoNaData { PratoId = doDia.Id, Data = Regras.DataEmBrasilia(DateTimeOffset.UtcNow) });
+        await db.SaveChangesAsync();
     }
 
     /// <summary>Segunda empresa conveniada com o mesmo restaurante, para ver o resumo separado por empresa.</summary>

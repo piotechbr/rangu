@@ -50,3 +50,28 @@ public abstract class PaginaAdmin : ComponentBase
 
     protected virtual Task CarregarAsync() => Task.CompletedTask;
 }
+
+/// <summary>Base das telas do restaurante: só enxerga o próprio restaurante (RestauranteId vem do login).</summary>
+[Authorize(Policy = Politicas.Restaurante)]
+public abstract class PaginaRestaurante : ComponentBase
+{
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    [Inject] protected IDbContextFactory<RanguDbContext> Banco { get; set; } = default!;
+    [Inject] protected CardapioService Cardapio { get; set; } = default!;
+    [Inject] protected NavigationManager Nav { get; set; } = default!;
+    [Inject] protected TimeProvider Relogio { get; set; } = default!;
+
+    protected Guid RestauranteId { get; private set; }
+
+    /// <summary>Hoje no horário de Brasília.</summary>
+    protected DateOnly Hoje => Rangu.Domain.Regras.DataEmBrasilia(Relogio.GetUtcNow());
+
+    protected override async Task OnInitializedAsync()
+    {
+        RestauranteId = (await Auth).User.RestauranteId()!.Value;
+    }
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    protected virtual Task CarregarAsync() => Task.CompletedTask;
+}

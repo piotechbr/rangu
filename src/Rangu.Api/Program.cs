@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Rangu.Domain;
@@ -93,6 +94,21 @@ logado.MapGet("/historico", async (int ano, int mes, ClaimsPrincipal u, AcessoCo
 logado.MapPost("/senha", async (PedidoTrocarSenha p, ClaimsPrincipal u, AcessoColaboradorService s, CancellationToken ct) =>
         await s.TrocarSenhaAsync(Id(u), p, ct) is { } erro ? Results.BadRequest(new Problema(erro)) : Results.NoContent())
     .RequireRateLimiting("acesso");
+
+
+// Restaurantes conveniados com a empresa do colaborador, com o cardápio de hoje (horário de Brasília).
+logado.MapGet("/restaurantes", async (ClaimsPrincipal u, CardapioService s, TimeProvider relogio, CancellationToken ct) =>
+    Results.Ok(await s.ConveniadosAsync(Id(u), Regras.DataEmBrasilia(relogio.GetUtcNow()), ct)));
+
+// Fotos dos pratos (mesmo esquema do portal: cada foto nova tem id novo, então pode ficar em cache para sempre).
+app.MapGet("/imagens/{id:guid}", async (Guid id, bool? mini, RanguDbContext db, HttpContext http, CancellationToken ct) =>
+{
+    var bytes = await db.Imagens.Where(i => i.Id == id)
+        .Select(i => mini == true ? i.Miniatura : i.Conteudo).FirstOrDefaultAsync(ct);
+    if (bytes is null) return Results.NotFound();
+    http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    return Results.File(bytes, "image/jpeg");
+});
 
 app.MapFallbackToFile("index.html");
 

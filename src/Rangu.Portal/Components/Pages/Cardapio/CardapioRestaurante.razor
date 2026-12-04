@@ -1,0 +1,163 @@
+@page "/restaurante/cardapio"
+@attribute [Authorize(Policy = Politicas.Restaurante)]
+@inherits PaginaRestaurante
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Cardápio – Rangu</PageTitle>
+
+<div class="titulo-pagina">
+    <h1>Cardápio</h1>
+    <a class="btn btn-primary btn-lg" href="restaurante/pratos/novo">+ Novo prato</a>
+</div>
+
+<nav class="dias" aria-label="Escolher o dia">
+    @foreach (var d in Proximos7Dias)
+    {
+        <button class="btn @(d == dia ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(d == dia)" @onclick="() => EscolherDiaAsync(d)">
+            @RotuloCurto(d)
+        </button>
+    }
+</nav>
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@erro</div>
+}
+
+<section class="bloco">
+    <h2>No cardápio @RotuloLongo(dia) <small class="texto-apoio">@Quantidade(doDia.Count(i => !i.Esgotado))</small></h2>
+    @if (doDia.Count == 0)
+    {
+        <p class="texto-apoio">Nenhum prato neste dia.@(pratos.Count == 0 ? " Comece cadastrando um prato." : "")</p>
+    }
+    <ul class="lista-pratos">
+        @foreach (var item in doDia)
+        {
+            var p = item.Prato;
+            <li class="@(item.Esgotado ? "esgotado" : "")">
+                <FotoPrato ImagemId="p.ImagemId" />
+                <div class="prato-info">
+                    <a class="prato-nome" href="restaurante/pratos/@p.Id">@p.Nome</a>
+                    @if (item.Esgotado) { <span class="etiqueta vermelha">Esgotado</span> }
+                    <div class="prato-itens">@string.Join(" · ", p.Itens)</div>
+                    <div class="texto-apoio">@Quando(p)@(p.Preco is { } v ? $" · {v:C}" : "")</div>
+                </div>
+                <div class="prato-acoes">
+                    <button class="btn @(item.Esgotado ? "btn-outline-primary" : "btn-outline-secondary")" @onclick="() => AlternarEsgotadoAsync(item)">
+                        @(item.Esgotado ? "Voltou" : "Esgotou")
+                    </button>
+                    @if (p.Disponibilidade == DisponibilidadePrato.DatasEscolhidas)
+                    {
+                        <button class="btn btn-outline-secondary" @onclick="() => IncluirAsync(p, false)">Tirar do dia</button>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
+</section>
+
+@if (paraIncluir.Count > 0)
+{
+    <section class="bloco">
+        <h2>Pratos do dia para incluir @RotuloLongo(dia)</h2>
+        <ul class="lista-pratos">
+            @foreach (var p in paraIncluir)
+            {
+                <li>
+                    <FotoPrato ImagemId="p.ImagemId" />
+                    <div class="prato-info">
+                        <a class="prato-nome" href="restaurante/pratos/@p.Id">@p.Nome</a>
+                        <div class="prato-itens">@string.Join(" · ", p.Itens)</div>
+                    </div>
+                    <div class="prato-acoes">
+                        <button class="btn btn-primary" @onclick="() => IncluirAsync(p, true)">+ Incluir</button>
+                    </div>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+<section class="bloco">
+    <h2>Todos os pratos <small class="texto-apoio">@pratos.Count(p => p.Ativo) ativos</small></h2>
+    @if (pratos.Count == 0)
+    {
+        <p class="texto-apoio">Nenhum prato cadastrado.</p>
+    }
+    else
+    {
+        <table class="table tabela">
+            <thead><tr><th></th><th>Prato</th><th>Quando aparece</th><th class="num">Preço</th></tr></thead>
+            <tbody>
+                @foreach (var p in pratos)
+                {
+                    <tr class="@(p.Ativo ? "" : "inativo")">
+                        <td class="col-foto"><FotoPrato ImagemId="p.ImagemId" Pequena="true" /></td>
+                        <td><a href="restaurante/pratos/@p.Id">@p.Nome</a>@if (!p.Ativo) { <span class="etiqueta cinza">arquivado</span> }</td>
+                        <td>@Quando(p)</td>
+                        <td class="num">@(p.Preco is { } v ? v.ToString("C") : "benefício")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+
+    private DateOnly dia;
+    private List<Prato> pratos = [];
+    private List<ItemCardapio> doDia = [];
+    private List<Prato> paraIncluir = [];
+    private string? erro;
+
+    private IEnumerable<DateOnly> Proximos7Dias => Enumerable.Range(0, 7).Select(i => Hoje.AddDays(i));
+
+    protected override async Task CarregarAsync()
+    {
+        if (dia == default) dia = Hoje;
+        await using var db = await Banco.CreateDbContextAsync();
+        pratos = (await db.Pratos.AsNoTracking().Where(p => p.RestauranteId == RestauranteId).ToListAsync())
+            .OrderBy(p => !p.Ativo).ThenBy(p => p.Nome, StringComparer.Create(Regras.PtBr, true)).ToList();
+        doDia = await Cardapio.DoDiaAsync(RestauranteId, dia);
+        var noDia = doDia.Select(i => i.Prato.Id).ToHashSet();
+        paraIncluir = pratos.Where(p => p.Ativo && p.Disponibilidade == DisponibilidadePrato.DatasEscolhidas && !noDia.Contains(p.Id)).ToList();
+    }
+
+    private async Task EscolherDiaAsync(DateOnly d)
+    {
+        dia = d;
+        await CarregarAsync();
+    }
+
+    private async Task IncluirAsync(Prato p, bool incluir) =>
+        await Executar(() => Cardapio.IncluirNoDiaAsync(RestauranteId, p.Id, dia, incluir));
+
+    private async Task AlternarEsgotadoAsync(ItemCardapio item) =>
+        await Executar(() => Cardapio.MarcarEsgotadoAsync(RestauranteId, item.Prato.Id, dia, !item.Esgotado));
+
+    private async Task Executar(Func<Task> acao)
+    {
+        erro = null;
+        try { await acao(); }
+        catch (InvalidOperationException e) { erro = e.Message; }
+        await CarregarAsync();
+    }
+
+    private string RotuloCurto(DateOnly d) =>
+        d == Hoje ? "Hoje" : d == Hoje.AddDays(1) ? "Amanhã" : d.ToString("ddd dd/MM", Regras.PtBr);
+
+    private string RotuloLongo(DateOnly d) =>
+        d == Hoje ? "de hoje" : d == Hoje.AddDays(1) ? "de amanhã" : "de " + d.ToString("dddd, dd/MM", Regras.PtBr);
+
+    private static string Quantidade(int n) => n == 1 ? "1 prato" : $"{n} pratos";
+
+    private static string Quando(Prato p) => p.Disponibilidade switch
+    {
+        DisponibilidadePrato.TodosOsDias => "Todos os dias",
+        DisponibilidadePrato.DiasDaSemana => string.Join(", ",
+            new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday }
+                .Where(p.ServeNoDiaDaSemana).Select(d => Regras.PtBr.DateTimeFormat.GetAbbreviatedDayName(d).TrimEnd('.'))),
+        _ => "Prato do dia",
+    };
+}

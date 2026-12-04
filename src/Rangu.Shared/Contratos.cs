@@ -36,3 +36,24 @@ public static class Senhas
 {
     public const int TamanhoMinimo = 6;
 }
+
+/// <summary>Restaurante onde o colaborador pode usar o benefício, com o cardápio do dia.</summary>
+public record RestauranteConveniado(
+    Guid Id,
+    string Nome,
+    string? Endereco,
+    string? Telefone,
+    bool Presencial,
+    bool Delivery,
+    List<PratoDoCardapio> CardapioHoje);
+
+/// <summary>Prato no cardápio do dia. Fotos são endereços relativos ao app (imagens/{id}).</summary>
+public record PratoDoCardapio(
+    Guid Id,
+    string Nome,
+    string? Descricao,
+    List<string> Itens,
+    decimal? Preco,
+    string? Miniatura,
+    string? Foto,
+    bool Esgotado);

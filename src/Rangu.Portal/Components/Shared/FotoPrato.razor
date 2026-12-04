@@ -1,0 +1,14 @@
+@* Miniatura da foto do prato, ou um quadro neutro quando não há foto *@
+@if (ImagemId is { } id)
+{
+    <img src="imagens/@id?mini=true" alt="" class="foto-prato @(Pequena ? "pequena" : "")" loading="lazy" />
+}
+else
+{
+    <div class="foto-prato vazia @(Pequena ? "pequena" : "")" aria-hidden="true">🍽</div>
+}
+
+@code {
+    [Parameter] public Guid? ImagemId { get; set; }
+    [Parameter] public bool Pequena { get; set; }
+}

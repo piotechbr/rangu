@@ -13,4 +13,6 @@ window.rangu = {
         try { await window.rangu._trava?.release(); } catch { }
         window.rangu._trava = null;
     },
+
+    rolarAte: id => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }),
 };

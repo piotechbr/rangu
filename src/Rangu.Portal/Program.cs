@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Rangu.Domain;
 using Rangu.Infrastructure;
 using Rangu.Portal;
@@ -69,6 +70,17 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapGet("/saude", () => Results.Ok("ok"));
+
+// Fotos dos pratos. Cada troca de foto gera um id novo, então o navegador pode guardar para sempre.
+app.MapGet("/imagens/{id:guid}", async (Guid id, bool? mini, IDbContextFactory<RanguDbContext> banco, HttpContext http) =>
+{
+    await using var db = await banco.CreateDbContextAsync();
+    var bytes = await db.Imagens.Where(i => i.Id == id)
+        .Select(i => mini == true ? i.Miniatura : i.Conteudo).FirstOrDefaultAsync();
+    if (bytes is null) return Results.NotFound();
+    http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    return Results.File(bytes, "image/jpeg");
+});
 
 app.MapPost("/sair", async (SignInManager<Usuario> s) =>
 {

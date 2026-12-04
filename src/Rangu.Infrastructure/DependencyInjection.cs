@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<ConsumoService>();
         services.AddScoped<FechamentoService>();
         services.AddScoped<AcessoColaboradorService>();
+        services.AddScoped<CardapioService>();
         return services;
     }
 }

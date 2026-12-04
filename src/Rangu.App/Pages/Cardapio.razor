@@ -1,0 +1,102 @@
+@page "/cardapio"
+@inherits PaginaLogada
+@inject IJSRuntime JS
+
+<PageTitle>Cardápio de hoje – Rangu</PageTitle>
+
+@if (Pronta && Sessao.Perfil is { } p)
+{
+    <main class="tela">
+        <CartaoPessoa Perfil="p" />
+        <h1>Cardápio de hoje</h1>
+
+        @if (erro is not null)
+        {
+            <div class="alert alert-warning" role="alert">@erro</div>
+        }
+        else if (restaurantes is null)
+        {
+            <p class="apoio">Carregando…</p>
+        }
+        else if (restaurantes.Count == 0)
+        {
+            <p class="apoio">Nenhum restaurante conveniado no momento. Fale com o RH.</p>
+        }
+        else
+        {
+            @foreach (var r in restaurantes)
+            {
+                <section class="restaurante" id="r-@r.Id" aria-label="@r.Nome">
+                    <div class="restaurante-topo">
+                        <h2>@r.Nome</h2>
+                        <a href="restaurantes" class="link-endereco">Endereço ›</a>
+                    </div>
+                    @if (r.CardapioHoje.Count == 0)
+                    {
+                        <p class="apoio">O restaurante ainda não publicou o cardápio de hoje.</p>
+                    }
+                    else
+                    {
+                        <ul class="pratos">
+                            @foreach (var prato in r.CardapioHoje)
+                            {
+                                var aberto = ampliado == prato.Id;
+                                <li class="@(prato.Esgotado ? "esgotado" : "")">
+                                    @if (prato.Miniatura is not null)
+                                    {
+                                        <button type="button" class="foto-botao" aria-label="@(aberto ? "Diminuir" : "Ampliar") a foto de @prato.Nome"
+                                                @onclick="() => ampliado = aberto ? null : prato.Id">
+                                            <img src="@(aberto ? prato.Foto : prato.Miniatura)" alt="" class="foto-prato @(aberto ? "ampliada" : "")" loading="lazy" />
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <div class="foto-prato vazia" aria-hidden="true">🍽</div>
+                                    }
+                                    <div class="prato-texto">
+                                        <div class="prato-nome">@prato.Nome @if (prato.Esgotado) { <span class="selo esgotou">Esgotou</span> }</div>
+                                        @if (prato.Itens.Count > 0)
+                                        {
+                                            <div class="prato-itens">@string.Join(" · ", prato.Itens)</div>
+                                        }
+                                        @if (prato.Descricao is not null)
+                                        {
+                                            <div class="apoio">@prato.Descricao</div>
+                                        }
+                                        <div class="prato-preco">@(prato.Preco is { } v ? Formato.Reais(v) : "Pelo valor do benefício")</div>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+        }
+    </main>
+    <NavegacaoInferior />
+}
+
+@code {
+    private List<RestauranteConveniado>? restaurantes;
+    private string? erro;
+    private Guid? ampliado;
+
+    protected override async Task AoAbrirAsync()
+    {
+        var r = await Api.RestaurantesAsync();
+        restaurantes = r.Valor;
+        erro = r.SemInternet ? "Sem internet. O cardápio aparece quando a conexão voltar." : r.Erro;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool primeira)
+    {
+        // Vindo de "Cardápio de hoje" na tela de restaurantes: rola até o restaurante escolhido.
+        if (restaurantes is not null && !rolou && new Uri(Nav.Uri).Fragment is { Length: > 1 } ancora)
+        {
+            rolou = true;
+            await JS.InvokeVoidAsync("rangu.rolarAte", ancora[1..]);
+        }
+    }
+
+    private bool rolou;
+}

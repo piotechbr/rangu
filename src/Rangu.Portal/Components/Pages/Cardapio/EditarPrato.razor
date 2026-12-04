@@ -1,0 +1,253 @@
+@page "/restaurante/pratos/novo"
+@page "/restaurante/pratos/{Id:guid}"
+@attribute [Authorize(Policy = Politicas.Restaurante)]
+@inherits PaginaRestaurante
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@(Id is null ? "Novo prato" : nome) – Rangu</PageTitle>
+
+<a class="voltar" href="restaurante/cardapio">‹ Voltar para o cardápio</a>
+<h1>@(Id is null ? "Novo prato" : nome)</h1>
+
+@if (mensagem is not null)
+{
+    <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+}
+
+<form class="formulario form-prato" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+    <div class="campo largo">
+        <label class="form-label" for="nome">Nome do prato *</label>
+        <input id="nome" class="form-control form-control-lg" @bind="nome" maxlength="120" placeholder="Ex.: Marmita de frango grelhado" />
+    </div>
+
+    <div class="campo largo">
+        <span class="form-label">Foto</span>
+        <div class="foto-prato-editor">
+            @if (FotoAtual is { } src)
+            {
+                <img src="@src" alt="Foto do prato" class="foto-prato grande" />
+            }
+            else
+            {
+                <div class="foto-prato grande vazia" aria-hidden="true">sem foto</div>
+            }
+            <div class="foto-acoes">
+                <label class="btn btn-outline-primary btn-lg">
+                    @(FotoAtual is null ? "Escolher foto" : "Trocar foto")
+                    <InputFile OnChange="EscolherFotoAsync" accept="image/*" class="visually-hidden" />
+                </label>
+                @if (FotoAtual is not null)
+                {
+                    <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="RemoverFoto">Remover foto</button>
+                }
+                @if (carregandoFoto)
+                {
+                    <span class="texto-apoio">Preparando a foto…</span>
+                }
+                <span class="texto-apoio">Pode tirar com o celular. A foto é reduzida antes de enviar.</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="campo largo">
+        <label class="form-label" for="itens">Itens do prato / marmita</label>
+        <textarea id="itens" class="form-control form-control-lg" rows="6" @bind="itensTexto"
+                  placeholder="Um item por linha. Ex.:&#10;Arroz&#10;Feijão&#10;Frango grelhado&#10;Salada"></textarea>
+        <span class="texto-apoio">Um item por linha.</span>
+    </div>
+
+    <div class="campo largo">
+        <label class="form-label" for="descricao">Descrição (opcional)</label>
+        <input id="descricao" class="form-control form-control-lg" @bind="descricao" maxlength="500" placeholder="Ex.: acompanha farofa e vinagrete" />
+    </div>
+
+    <div class="campo">
+        <label class="form-label" for="preco">Preço (opcional)</label>
+        <input id="preco" class="form-control form-control-lg" @bind="precoTexto" inputmode="decimal" placeholder="Ex.: 27,90" />
+        <span class="texto-apoio">Deixe vazio se o prato sai pelo valor do benefício.</span>
+    </div>
+
+    <fieldset class="campo largo">
+        <legend class="form-label">Quando aparece no cardápio</legend>
+        <label class="form-check opcao">
+            <input type="radio" class="form-check-input" name="disp" checked="@(disponibilidade == DisponibilidadePrato.TodosOsDias)"
+                   @onchange="() => disponibilidade = DisponibilidadePrato.TodosOsDias" />
+            <strong>Todos os dias</strong> <span class="texto-apoio">prato fixo</span>
+        </label>
+        <label class="form-check opcao">
+            <input type="radio" class="form-check-input" name="disp" checked="@(disponibilidade == DisponibilidadePrato.DiasDaSemana)"
+                   @onchange="() => disponibilidade = DisponibilidadePrato.DiasDaSemana" />
+            <strong>Em dias da semana</strong> <span class="texto-apoio">ex.: feijoada às quartas</span>
+        </label>
+        @if (disponibilidade == DisponibilidadePrato.DiasDaSemana)
+        {
+            <div class="dias-semana" role="group" aria-label="Dias da semana">
+                @foreach (var dia in DiasNaOrdem)
+                {
+                    var marcado = (diasSemana & Prato.Bit(dia)) != 0;
+                    <button type="button" class="btn @(marcado ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@marcado"
+                            @onclick="() => diasSemana ^= Prato.Bit(dia)">@NomeCurto(dia)</button>
+                }
+            </div>
+        }
+        <label class="form-check opcao">
+            <input type="radio" class="form-check-input" name="disp" checked="@(disponibilidade == DisponibilidadePrato.DatasEscolhidas)"
+                   @onchange="() => disponibilidade = DisponibilidadePrato.DatasEscolhidas" />
+            <strong>Prato do dia</strong> <span class="texto-apoio">você escolhe os dias na tela do cardápio</span>
+        </label>
+    </fieldset>
+
+    @if (Id is not null)
+    {
+        <div class="campo largo">
+            <label class="form-check"><input type="checkbox" class="form-check-input" @bind="ativo" /> Prato ativo (desmarque para arquivar)</label>
+        </div>
+    }
+
+    <div class="acoes-form">
+        <button type="submit" class="btn btn-primary btn-lg" disabled="@(salvando || carregandoFoto)">@(Id is null ? "Cadastrar prato" : "Salvar")</button>
+    </div>
+</form>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private static readonly DayOfWeek[] DiasNaOrdem =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private string nome = "", itensTexto = "";
+    private string? descricao, precoTexto, mensagem;
+    private DisponibilidadePrato disponibilidade = DisponibilidadePrato.TodosOsDias;
+    private int diasSemana;
+    private bool ativo = true, sucesso, salvando, carregandoFoto;
+
+    // Foto: a salva no banco, ou uma nova escolhida ainda não salva, ou removida.
+    private Guid? imagemId;
+    private byte[]? novaFoto, novaMiniatura;
+    private bool fotoRemovida;
+
+    private string? FotoAtual =>
+        novaMiniatura is not null ? $"data:image/jpeg;base64,{Convert.ToBase64String(novaMiniatura)}"
+        : !fotoRemovida && imagemId is { } id ? $"imagens/{id}?mini=true"
+        : null;
+
+    private static string NomeCurto(DayOfWeek d) => Regras.PtBr.DateTimeFormat.GetAbbreviatedDayName(d).TrimEnd('.');
+
+    protected override async Task CarregarAsync()
+    {
+        if (Id is not { } id) return;
+        await using var db = await Banco.CreateDbContextAsync();
+        var p = await db.Pratos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.RestauranteId == RestauranteId);
+        if (p is null) { Nav.NavigateTo("restaurante/cardapio"); return; }
+        nome = p.Nome;
+        descricao = p.Descricao;
+        itensTexto = string.Join("\n", p.Itens);
+        precoTexto = p.Preco?.ToString("0.00", Regras.PtBr);
+        disponibilidade = p.Disponibilidade;
+        diasSemana = p.DiasSemana;
+        ativo = p.Ativo;
+        imagemId = p.ImagemId;
+        (novaFoto, novaMiniatura, fotoRemovida) = (null, null, false);
+    }
+
+    private async Task EscolherFotoAsync(InputFileChangeEventArgs e)
+    {
+        carregandoFoto = true;
+        mensagem = null;
+        try
+        {
+            // O navegador redimensiona e converte para JPEG antes de mandar: foto de celular de 5 MB vira ~150 KB.
+            var grande = await e.File.RequestImageFileAsync("image/jpeg", 1200, 1200);
+            var pequena = await e.File.RequestImageFileAsync("image/jpeg", 400, 400);
+            novaFoto = await LerAsync(grande);
+            novaMiniatura = await LerAsync(pequena);
+            if (!CardapioService.EhJpeg(novaFoto) || !CardapioService.EhJpeg(novaMiniatura))
+                throw new InvalidOperationException();
+            fotoRemovida = false;
+        }
+        catch
+        {
+            (novaFoto, novaMiniatura) = (null, null);
+            Falhar("Não foi possível usar esta foto. Tente outra (JPG ou PNG).");
+        }
+        finally
+        {
+            carregandoFoto = false;
+        }
+    }
+
+    private static async Task<byte[]> LerAsync(IBrowserFile arquivo)
+    {
+        using var ms = new MemoryStream();
+        await arquivo.OpenReadStream(CardapioService.TamanhoMaximoFoto).CopyToAsync(ms);
+        return ms.ToArray();
+    }
+
+    private void RemoverFoto() => (novaFoto, novaMiniatura, fotoRemovida) = (null, null, true);
+
+    private async Task SalvarAsync()
+    {
+        mensagem = null;
+        var itens = itensTexto.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(i => i.Length > 100 ? i[..100] : i).ToList();
+        decimal? preco = null;
+        if (!string.IsNullOrWhiteSpace(precoTexto))
+        {
+            var texto = precoTexto.Replace("R$", "").Trim();
+            if (!decimal.TryParse(texto, System.Globalization.NumberStyles.Number, Regras.PtBr, out var valor) || valor < 0 || valor > 9999)
+            { Falhar("Preço inválido. Use, por exemplo, 27,90."); return; }
+            preco = Math.Round(valor, 2);
+        }
+        if (nome.Trim() == "") { Falhar("Informe o nome do prato."); return; }
+        if (disponibilidade == DisponibilidadePrato.DiasDaSemana && diasSemana == 0) { Falhar("Escolha pelo menos um dia da semana."); return; }
+
+        salvando = true;
+        try
+        {
+            Guid? fotoAntiga = null;
+            Guid? fotoNova = null;
+            if (novaFoto is not null && novaMiniatura is not null)
+                fotoNova = await Cardapio.SalvarImagemAsync(novaFoto, novaMiniatura);
+
+            await using var db = await Banco.CreateDbContextAsync();
+            Prato p;
+            if (Id is { } id)
+            {
+                p = await db.Pratos.FirstAsync(x => x.Id == id && x.RestauranteId == RestauranteId);
+            }
+            else
+            {
+                db.Pratos.Add(p = new Prato { Nome = "", RestauranteId = RestauranteId });
+            }
+            p.Nome = nome.Trim();
+            p.Descricao = string.IsNullOrWhiteSpace(descricao) ? null : descricao.Trim();
+            p.Itens = itens;
+            p.Preco = preco;
+            p.Disponibilidade = disponibilidade;
+            p.DiasSemana = disponibilidade == DisponibilidadePrato.DiasDaSemana ? diasSemana : 0;
+            p.Ativo = ativo;
+            if (fotoNova is not null || fotoRemovida)
+            {
+                fotoAntiga = p.ImagemId;
+                p.ImagemId = fotoNova;
+            }
+            await db.SaveChangesAsync();
+            if (fotoAntiga is { } antiga) await Cardapio.ApagarImagemSemUsoAsync(antiga);
+
+            if (Id is null) { Nav.NavigateTo("restaurante/cardapio"); return; }
+            await CarregarAsync();
+            sucesso = true;
+            mensagem = "Prato salvo.";
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void Falhar(string erro)
+    {
+        sucesso = false;
+        mensagem = erro;
+    }
+}

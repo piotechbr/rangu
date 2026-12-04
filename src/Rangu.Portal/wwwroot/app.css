@@ -221,3 +221,36 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
     --bs-btn-active-bg: var(--rangu-primaria-escura); --bs-btn-active-border-color: var(--rangu-primaria-escura); --bs-btn-active-color: #fff;
     --bs-btn-disabled-color: var(--rangu-primaria); --bs-btn-disabled-border-color: var(--rangu-primaria); }
 .btn-primary { --bs-btn-disabled-bg: var(--rangu-primaria); --bs-btn-disabled-border-color: var(--rangu-primaria); }
+
+/* Cardápio do restaurante */
+.dias { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; margin-bottom: 1.25rem; }
+.dias .btn { white-space: nowrap; text-transform: capitalize; }
+.lista-pratos { list-style: none; padding: 0; margin: 0; background: #fff; border-radius: 1rem; overflow: hidden; }
+.lista-pratos li { display: flex; gap: 1rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid #f1f1f1; }
+.lista-pratos li:last-child { border-bottom: 0; }
+.lista-pratos li.esgotado .prato-nome, .lista-pratos li.esgotado .prato-itens { text-decoration: line-through; opacity: .6; }
+.prato-info { flex: 1; min-width: 0; }
+.prato-nome { font-weight: 700; font-size: 1.05rem; margin-right: .5rem; }
+.prato-itens { color: #374151; }
+.prato-acoes { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+.foto-prato { width: 72px; height: 72px; border-radius: .75rem; object-fit: cover; flex: none; background: #f3f4f6; }
+.foto-prato.vazia { display: flex; align-items: center; justify-content: center; font-size: 1.6rem; color: #9ca3af; }
+.foto-prato.pequena { width: 44px; height: 44px; font-size: 1.1rem; }
+.foto-prato.grande { width: 200px; height: 200px; font-size: 1rem; }
+.foto-prato-editor { display: flex; gap: 1.25rem; align-items: flex-start; flex-wrap: wrap; }
+.foto-acoes { display: flex; flex-direction: column; gap: .5rem; align-items: flex-start; }
+.foto-acoes .btn { cursor: pointer; }
+.tabela .col-foto { width: 60px; }
+.form-prato fieldset { border: 0; padding: 0; margin: 0; }
+.form-prato .opcao { display: flex; gap: .5rem; align-items: center; min-height: 44px; }
+.dias-semana { display: flex; gap: .4rem; flex-wrap: wrap; margin: .25rem 0 .5rem 1.75rem; }
+.dias-semana .btn { min-width: 56px; text-transform: capitalize; }
+@media (max-width: 640px) {
+    .lista-pratos li { flex-wrap: wrap; }
+    .prato-acoes { width: 100%; justify-content: stretch; }
+    .prato-acoes .btn { flex: 1; }
+    .foto-prato.grande { width: 100%; height: auto; aspect-ratio: 1; }
+}
+.form-check-input:checked { background-color: var(--rangu-primaria); border-color: var(--rangu-primaria); }
+.form-check-input:focus { border-color: var(--rangu-primaria); box-shadow: 0 0 0 .2rem rgba(194, 65, 12, .25); }
+.form-prato legend.form-label { font-size: 1rem; float: none; margin-bottom: .5rem; }
