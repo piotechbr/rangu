@@ -27,7 +27,8 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
 .tela { max-width: 480px; margin: 0 auto; padding: 1rem 1rem 6rem; }
 
 /* Acesso */
-.tela-acesso .marca { font-size: 2.4rem; font-weight: 800; color: var(--rangu-primaria); margin: 1.5rem 0 1rem; }
+.tela-acesso .marca { font-size: 2.4rem; font-weight: 800; color: var(--rangu-primaria); margin: 1.5rem 0 1rem; display: flex; align-items: center; gap: .6rem; }
+.tela-acesso .marca .logo { width: 3.2rem; height: 3.2rem; border-radius: .8rem; box-shadow: 0 4px 14px rgba(194,65,12,.25); }
 .voltar { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; font-weight: 600; }
 .empresa-escolhida {
     display: flex; align-items: center; justify-content: space-between; background: #fff;

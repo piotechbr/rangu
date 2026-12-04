@@ -25,7 +25,8 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
     display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
     background: var(--rangu-primaria); color: #fff; padding: .5rem 1rem; min-height: 56px;
 }
-.topo .marca { color: #fff; font-weight: 800; font-size: 1.4rem; text-decoration: none; letter-spacing: .02em; }
+.topo .marca { color: #fff; font-weight: 800; font-size: 1.4rem; text-decoration: none; letter-spacing: .02em; display: inline-flex; align-items: center; gap: .45rem; }
+.topo .marca .logo { width: 2rem; height: 2rem; border-radius: .5rem; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
 .topo .menu { display: flex; gap: .25rem; flex: 1; }
 .topo .menu a {
     color: #fff; text-decoration: none; padding: .55rem .9rem; border-radius: .5rem; min-height: 44px; display: inline-flex; align-items: center;

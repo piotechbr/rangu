@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#c2410c"/>
+  <g transform="translate(256 256) scale(1) translate(-256 -256)">
+  <!-- Símbolo do Rangu: prato com garfo e faca, em branco. Fica dentro da área segura (80% central). -->
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <!-- prato -->
+    <circle cx="256" cy="262" r="98" stroke-width="22"/>
+    <circle cx="256" cy="262" r="56" stroke-width="12" opacity=".6"/>
+    <!-- garfo -->
+    <path d="M78 150 V212 Q78 238 102 238 Q126 238 126 212 V150" stroke-width="16"/>
+    <path d="M102 150 V212" stroke-width="16"/>
+    <path d="M102 238 V374" stroke-width="22"/>
+  </g>
+  <!-- faca -->
+  <path d="M388 146 C424 164 434 228 420 276 L396 276 Z" fill="#fff" stroke="#fff" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M402 276 V374" stroke="#fff" stroke-width="22" stroke-linecap="round"/>
+</g></svg>
