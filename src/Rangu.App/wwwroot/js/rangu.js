@@ -16,3 +16,27 @@ window.rangu = {
 
     rolarAte: id => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }),
 };
+
+// Spinner nos botões: ao tocar, se o app for ao servidor, o botão gira até a resposta chegar.
+(() => {
+    let pendentes = 0, botao = null, desde = 0, timer = null;
+    const original = window.fetch;
+    const atualizar = () => {
+        if (!botao) return;
+        if (pendentes > 0) { botao.classList.add("girando"); botao.setAttribute("aria-busy", "true"); return; }
+        botao.classList.remove("girando"); botao.removeAttribute("aria-busy"); botao = null;
+    };
+    window.fetch = async (...args) => {
+        pendentes++;
+        // Só conta como "do botão" a chamada que começa logo depois do toque.
+        if (botao && Date.now() - desde < 400) { clearTimeout(timer); timer = setTimeout(atualizar, 150); }
+        try { return await original(...args); }
+        finally { pendentes--; if (pendentes === 0) setTimeout(atualizar, 0); }
+    };
+    document.addEventListener("click", e => {
+        const b = e.target.closest("button, a.btn");
+        if (!b || b.disabled) return;
+        if (botao && botao !== b) { botao.classList.remove("girando"); botao.removeAttribute("aria-busy"); }
+        botao = b; desde = Date.now();
+    }, true);
+})();

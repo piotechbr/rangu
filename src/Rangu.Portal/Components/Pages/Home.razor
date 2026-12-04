@@ -2,7 +2,7 @@
 @attribute [Authorize]
 @inject NavigationManager Nav
 
-<p>Carregando…</p>
+<p class="carregando tela-cheia" role="status">Carregando…</p>
 
 @code {
     [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;

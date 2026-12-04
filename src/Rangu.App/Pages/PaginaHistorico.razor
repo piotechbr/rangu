@@ -21,7 +21,7 @@
         }
         else if (historico is null)
         {
-            <p class="apoio">Carregando…</p>
+            <p class="carregando" role="status">Carregando…</p>
         }
         else if (historico.Itens.Count == 0)
         {
@@ -54,6 +54,10 @@
         }
     </main>
     <NavegacaoInferior />
+}
+else
+{
+    <p class="carregando tela-cheia" role="status">Carregando…</p>
 }
 
 @code {

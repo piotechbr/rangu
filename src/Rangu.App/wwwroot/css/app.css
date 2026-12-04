@@ -122,6 +122,7 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
     }
 
 .loading-progress {
+    animation: rangu-girar 1.4s linear infinite;
     position: absolute;
     display: block;
     width: 8rem;
@@ -229,3 +230,20 @@ code {
 .pedido-especial strong { display: block; color: var(--rangu-primaria); }
 .pedido-especial small { display: block; color: #6b5f55; }
 .pedido-especial .seta { font-size: 1.6rem; color: var(--rangu-primaria); }
+
+/* Spinners: botão processando e carregamento de tela. */
+@keyframes rangu-girar { to { transform: rotate(360deg); } }
+.girando { pointer-events: none; opacity: .85; }
+.girando::after {
+    content: ""; display: inline-block; width: 1em; height: 1em; margin-left: .55em; vertical-align: -.15em;
+    border: .16em solid currentColor; border-right-color: transparent; border-radius: 50%;
+    animation: rangu-girar .7s linear infinite;
+}
+.carregando { display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: 2.5rem 1rem; color: #6b5f55; font-weight: 600; }
+.carregando::before {
+    content: ""; width: 2.6rem; height: 2.6rem; border-radius: 50%;
+    border: .3rem solid #f3e3d6; border-top-color: #c2410c;
+    animation: rangu-girar .8s linear infinite;
+}
+.carregando.tela-cheia { min-height: 60vh; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .girando::after, .carregando::before { animation-duration: 2s; } }
