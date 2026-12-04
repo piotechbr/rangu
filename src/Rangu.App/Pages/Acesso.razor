@@ -132,7 +132,7 @@
         if (r.Valor is { } ok)
         {
             await Sessao.EntrarAsync(ok);
-            Nav.NavigateTo("", replace: true);
+            Nav.NavigateTo("historico", replace: true); // ao entrar, abre o histórico
         }
         else erro = r.Erro;
     }

@@ -74,8 +74,20 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
     flex: 1; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-decoration: none; color: #6b7280; font-size: .85rem; font-weight: 600;
 }
-.nav-inferior a .icone { font-size: 1.3rem; line-height: 1; margin-bottom: .2rem; }
+.nav-inferior svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nav-inferior a .icone { width: 26px; height: 26px; margin-bottom: .2rem; }
 .nav-inferior a.active { color: var(--rangu-primaria); }
+/* QR code no centro, em laranja, saltando acima da barra */
+.nav-inferior a.destaque { color: var(--rangu-primaria); justify-content: flex-end; padding-bottom: .55rem; }
+.nav-inferior a.destaque .bolha {
+    width: 64px; height: 64px; border-radius: 50%; margin-top: -30px; margin-bottom: .2rem;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--rangu-primaria); color: #fff;
+    border: 4px solid #fff; box-shadow: 0 4px 14px rgba(194, 65, 12, .45);
+}
+.nav-inferior a.destaque .bolha svg { width: 30px; height: 30px; stroke-width: 2.2; }
+.nav-inferior a.destaque.active .bolha { background: var(--rangu-primaria-escura); }
+.nav-inferior a.destaque:active .bolha { transform: scale(.95); }
 
 /* Carregamento e erro (padrão do Blazor) */
 #blazor-error-ui {

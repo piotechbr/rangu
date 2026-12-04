@@ -1,5 +1,17 @@
 <nav class="nav-inferior" aria-label="Navegação principal">
-    <NavLink href="" Match="NavLinkMatch.All"><span class="icone" aria-hidden="true">▦</span>QR code</NavLink>
-    <NavLink href="historico"><span class="icone" aria-hidden="true">☰</span>Histórico</NavLink>
-    <NavLink href="conta"><span class="icone" aria-hidden="true">●</span>Minha conta</NavLink>
+    <NavLink href="historico">
+        <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2" /><circle cx="12" cy="12" r="9" /></svg>
+        Histórico
+    </NavLink>
+    @* Destaque: é o que o colaborador mostra no restaurante *@
+    <NavLink href="" Match="NavLinkMatch.All" class="destaque">
+        <span class="bolha" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2" /></svg>
+        </span>
+        QR code
+    </NavLink>
+    <NavLink href="conta">
+        <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>
+        Minha conta
+    </NavLink>
 </nav>
