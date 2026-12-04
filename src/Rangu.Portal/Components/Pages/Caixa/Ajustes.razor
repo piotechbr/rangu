@@ -62,6 +62,8 @@
             </div>
             <label class="form-check"><input type="checkbox" class="form-check-input" @bind="aceitaTerceiros" /> Aceito pedidos para terceiros</label>
             <span class="texto-apoio">O colaborador pode pedir também para outra pessoa (um consultor, um visitante), informando o nome ou a empresa dela. A empresa paga como convidado.</span>
+            <label class="form-check"><input type="checkbox" class="form-check-input" @bind="aceitaEspecial" /> Aceito pedido especial</label>
+            <span class="texto-apoio">Aparece no cardápio do app o item "Pedido especial", em que o colaborador descreve o que quer (só carne, sem carne, só salada...). Conta como uma refeição do benefício; se passar do valor, combine a diferença com ele.</span>
             <span class="texto-apoio">Os pedidos só aparecem para empresas cujo convênio inclui entrega.</span>
         }
     </fieldset>
@@ -74,7 +76,7 @@
 @code {
     private string? endereco, telefone, uf, mensagem;
     private string cidade = "";
-    private bool recebePedidos, aceitaTerceiros, sucesso;
+    private bool recebePedidos, aceitaTerceiros, aceitaEspecial, sucesso;
     private int? limiteDia;
     private TimeOnly pedidosAte = new(10, 30), cancelamentosAte = new(10, 30), entregaAs = new(12, 0);
 
@@ -84,7 +86,7 @@
         var r = await db.Restaurantes.AsNoTracking().FirstAsync(x => x.Id == RestauranteId);
         (endereco, telefone, cidade, uf) = (r.Endereco, r.Telefone, r.Cidade, r.Uf);
         recebePedidos = r.PedidosAte is not null;
-        (limiteDia, aceitaTerceiros) = (r.LimitePedidosDia, r.AceitaTerceiros);
+        (limiteDia, aceitaTerceiros, aceitaEspecial) = (r.LimitePedidosDia, r.AceitaTerceiros, r.AceitaPedidoEspecial);
         pedidosAte = r.PedidosAte ?? pedidosAte;
         cancelamentosAte = r.LimiteCancelamento ?? pedidosAte;
         entregaAs = r.EntregaAs ?? entregaAs;
@@ -111,6 +113,7 @@
         r.EntregaAs = recebePedidos ? entregaAs : null;
         r.LimitePedidosDia = recebePedidos ? limiteDia : null;
         r.AceitaTerceiros = recebePedidos && aceitaTerceiros;
+        r.AceitaPedidoEspecial = recebePedidos && aceitaEspecial;
         await db.SaveChangesAsync();
         (sucesso, mensagem) = (true, "Ajustes salvos.");
     }

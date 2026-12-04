@@ -18,7 +18,7 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     private async Task<(Colaborador c, Restaurante r, Prato barato, Prato caro, Prato esgotado)> CenarioAsync(
-        bool delivery = true, TimeOnly? limite = null, TimeOnly? cancelamentos = null, int? limiteDia = null, bool terceiros = false)
+        bool delivery = true, TimeOnly? limite = null, TimeOnly? cancelamentos = null, int? limiteDia = null, bool terceiros = false, bool especial = false)
     {
         await using var db = pg.NovoContexto();
         var s = Random.Shared.NextInt64(10_000_000_000_000, 99_999_999_999_999).ToString();
@@ -27,7 +27,7 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var r = new Restaurante
         {
             Nome = "Cantina", Cnpj = s, PedidosAte = limite ?? new TimeOnly(10, 30), CancelamentosAte = cancelamentos,
-            EntregaAs = new TimeOnly(12, 0), LimitePedidosDia = limiteDia, AceitaTerceiros = terceiros,
+            EntregaAs = new TimeOnly(12, 0), LimitePedidosDia = limiteDia, AceitaTerceiros = terceiros, AceitaPedidoEspecial = especial,
         };
         var c = new Colaborador { EmpresaId = empresa.Id, FilialId = filial.Id, Nome = "Ana", Matricula = "1" };
         var barato = new Prato { RestauranteId = r.Id, Nome = "Marmita", Itens = ["Arroz", "Feijão"] };
@@ -131,7 +131,7 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     {
         var (c, _, barato, _, esgotado) = await CenarioAsync();
         Assert.Contains("esgotou", (await Servico().PedirAsync(c.Id, new PedidoNovo(esgotado.Id, null))).Erro);
-        Assert.Contains("200", (await Servico().PedirAsync(c.Id, new PedidoNovo(barato.Id, new string('x', 201)))).Erro);
+        Assert.Contains("300", (await Servico().PedirAsync(c.Id, new PedidoNovo(barato.Id, new string('x', 301)))).Erro);
 
         var (semEntrega, _, prato, _, _) = await CenarioAsync(delivery: false);
         Assert.Contains("não faz entrega", (await Servico().PedirAsync(semEntrega.Id, new PedidoNovo(prato.Id, null))).Erro);
@@ -214,5 +214,40 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         // Cancelou um: abre vaga de novo.
         Assert.Null(await s.CancelarAsync(c.Id, segundo.Id));
         Assert.Null((await s.PedirAsync(c.Id, new PedidoNovo(barato.Id, null, "Outro"))).Erro);
+    }
+
+    [Fact]
+    public async Task Pedido_especial_descrito_pelo_colaborador()
+    {
+        var (c, r, _, _, _) = await CenarioAsync();
+        Assert.Contains("não aceita pedido especial", (await Servico().PedirAsync(c.Id, new PedidoNovo(null, "só carne", null, r.Id))).Erro);
+
+        var (c2, r2, _, _, _) = await CenarioAsync(especial: true);
+        Assert.Contains("Descreva", (await Servico().PedirAsync(c2.Id, new PedidoNovo(null, "  ", null, r2.Id))).Erro);
+        var res = await Servico().PedirAsync(c2.Id, new PedidoNovo(null, "Só carne e salada, sem arroz", null, r2.Id));
+        Assert.Null(res.Erro);
+        Assert.Equal(Pedido.NomeEspecial, res.Pedido!.Prato);
+        Assert.Equal(0, res.Pedido.ValorAPagar);
+
+        var lista = await Servico().DoRestauranteAsync(r2.Id, Hoje);
+        Assert.Equal(("Pedido especial", "Só carne e salada, sem arroz"), (lista[0].Prato, lista[0].Observacao));
+        await using var db = pg.NovoContexto();
+        Assert.Equal(25m, (await db.Consumos.SingleAsync(x => x.ColaboradorId == c2.Id)).ValorSubsidio);
+    }
+
+    [Fact]
+    public async Task Depois_do_horario_de_entrega_o_pedido_sai_da_tela_e_fica_no_historico()
+    {
+        var (c, _, barato, _, _) = await CenarioAsync(); // entrega às 12:00
+        Assert.Null((await Servico().PedirAsync(c.Id, new PedidoNovo(barato.Id, null))).Erro);
+
+        _relogio.Agora = DateTimeOffset.Parse("2026-12-03T15:00:00Z"); // 12:00 em Brasília: ainda aparece
+        Assert.Single(await Servico().DeHojeAsync(c.Id));
+        _relogio.Agora = DateTimeOffset.Parse("2026-12-03T15:01:00Z"); // 12:01: já foi entregue
+        Assert.Empty(await Servico().DeHojeAsync(c.Id));
+
+        await using var db = pg.NovoContexto();
+        var historico = await new AcessoColaboradorService(db, _relogio).HistoricoAsync(c.Id, 2026, 12);
+        Assert.Equal("Entrega · Marmita", Assert.Single(historico.Itens).Pedido);
     }
 }

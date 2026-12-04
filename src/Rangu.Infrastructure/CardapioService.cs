@@ -92,6 +92,7 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
                 recebePedidos && hora <= r.PedidosAte && !lotado,
                 lotado,
                 recebePedidos && r.AceitaTerceiros,
+                recebePedidos && r.AceitaPedidoEspecial,
                 pratos));
         }
         return lista;

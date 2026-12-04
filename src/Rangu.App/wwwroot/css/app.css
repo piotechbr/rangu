@@ -225,3 +225,7 @@ code {
 .escolha-para button.ativo { background: #fff; color: var(--rangu-primaria); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
 .aviso-terceiro { background: #fff4e6; border-radius: .7rem; padding: .6rem .8rem; margin: .8rem 0; font-weight: 600; }
 .pedido-dados.resumo { margin: 1rem 0; font-size: 1.05rem; }
+.pedido-especial { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .6rem; min-height: 56px; padding: .75rem .9rem; border: 2px dashed var(--rangu-primaria); border-radius: .9rem; background: #fff8f2; text-align: left; color: inherit; }
+.pedido-especial strong { display: block; color: var(--rangu-primaria); }
+.pedido-especial small { display: block; color: #6b5f55; }
+.pedido-especial .seta { font-size: 1.6rem; color: var(--rangu-primaria); }

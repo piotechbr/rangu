@@ -22,7 +22,9 @@ public class Pedido
     public Colaborador? Colaborador { get; set; }
     public Guid? FilialId { get; set; }
 
-    public Guid PratoId { get; set; }
+    /// <summary>Vazio no pedido especial (o colaborador descreve o que quer na observação).</summary>
+    public Guid? PratoId { get; set; }
+    public bool Especial { get; set; }
     public required string NomePrato { get; set; }
     public List<string> Itens { get; set; } = [];
     public decimal? Preco { get; set; }
@@ -42,6 +44,7 @@ public class Pedido
 
     public Guid ConsumoId { get; set; }
 
-    public const int TamanhoObservacao = 200;
+    public const int TamanhoObservacao = 300;
+    public const string NomeEspecial = "Pedido especial";
     public const int TamanhoTerceiro = 100;
 }

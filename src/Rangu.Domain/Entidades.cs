@@ -106,6 +106,8 @@ public class Restaurante
     public int? LimitePedidosDia { get; set; }
     /// <summary>Se o colaborador pode pedir também para outra pessoa (consultor, visitante), identificada pelo nome.</summary>
     public bool AceitaTerceiros { get; set; }
+    /// <summary>Se aceita "Pedido especial": o colaborador descreve o que quer (só carne, sem carne...) em vez de escolher um prato.</summary>
+    public bool AceitaPedidoEspecial { get; set; }
 }
 
 /// <summary>Contrato entre uma empresa e um restaurante credenciado.</summary>

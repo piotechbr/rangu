@@ -41,9 +41,23 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
             return ResultadoPedido.Falha("Seu acesso ao benefício está inativo. Fale com o RH.");
         var empresa = colaborador.Empresa!;
 
-        var prato = await db.Pratos.Include(p => p.Restaurante).FirstOrDefaultAsync(p => p.Id == novo.PratoId, ct);
-        if (prato is null || prato.Restaurante is not { Ativo: true } restaurante)
-            return ResultadoPedido.Falha("Prato não encontrado.");
+        // Pedido especial: sem prato do cardápio; o colaborador descreve o que quer na observação.
+        var especial = novo.PratoId is null;
+        Prato? prato = null;
+        Restaurante? restaurante;
+        if (especial)
+        {
+            restaurante = await db.Restaurantes.FirstOrDefaultAsync(r => r.Id == novo.RestauranteId && r.Ativo, ct);
+            if (restaurante is null) return ResultadoPedido.Falha("Restaurante não encontrado.");
+            if (!restaurante.AceitaPedidoEspecial) return ResultadoPedido.Falha($"{restaurante.Nome} não aceita pedido especial.");
+            if (observacao is null) return ResultadoPedido.Falha("Descreva o seu pedido especial.");
+        }
+        else
+        {
+            prato = await db.Pratos.Include(p => p.Restaurante).FirstOrDefaultAsync(p => p.Id == novo.PratoId, ct);
+            if (prato?.Restaurante is not { Ativo: true } r) return ResultadoPedido.Falha("Prato não encontrado.");
+            restaurante = r;
+        }
 
         var convenios = (await db.Convenios.Include(v => v.Filiais)
                 .Where(v => v.EmpresaId == empresa.Id && v.RestauranteId == restaurante.Id && v.Delivery).ToListAsync(ct))
@@ -57,10 +71,13 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         if (Regras.HoraEmBrasilia(agora) > restaurante.PedidosAte)
             return ResultadoPedido.Falha($"Os pedidos de hoje em {restaurante.Nome} encerraram às {Regras.Hora(restaurante.PedidosAte)}.");
 
-        var doDia = await cardapio.DoDiaAsync(restaurante.Id, hoje, ct);
-        var item = doDia.FirstOrDefault(i => i.Prato.Id == prato.Id);
-        if (item is null) return ResultadoPedido.Falha("Este prato não está no cardápio de hoje.");
-        if (item.Esgotado) return ResultadoPedido.Falha("Este prato esgotou. Escolha outro.");
+        if (prato is not null)
+        {
+            var doDia = await cardapio.DoDiaAsync(restaurante.Id, hoje, ct);
+            var item = doDia.FirstOrDefault(i => i.Prato.Id == prato.Id);
+            if (item is null) return ResultadoPedido.Falha("Este prato não está no cardápio de hoje.");
+            if (item.Esgotado) return ResultadoPedido.Falha("Este prato esgotou. Escolha outro.");
+        }
 
         if (terceiro is not null && !restaurante.AceitaTerceiros)
             return ResultadoPedido.Falha($"{restaurante.Nome} não aceita pedidos para outras pessoas.");
@@ -76,7 +93,8 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
             return ResultadoPedido.Falha($"{restaurante.Nome} já recebeu todos os pedidos que aceita hoje.");
 
         // O benefício cobre o prato até o valor do subsídio; o que passar, o colaborador paga na entrega.
-        var subsidio = prato.Preco is { } preco ? Math.Min(preco, empresa.ValorSubsidio) : empresa.ValorSubsidio;
+        // Pedido especial não tem preço: conta como uma refeição do benefício; se passar, o restaurante combina a diferença.
+        var subsidio = prato?.Preco is { } preco ? Math.Min(preco, empresa.ValorSubsidio) : empresa.ValorSubsidio;
         var consumo = new Consumo
         {
             EmpresaId = empresa.Id,
@@ -96,13 +114,14 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
             RestauranteId = restaurante.Id,
             ColaboradorId = colaborador.Id,
             FilialId = colaborador.FilialId,
-            PratoId = prato.Id,
-            NomePrato = prato.Nome,
-            Itens = prato.Itens,
-            Preco = prato.Preco,
+            PratoId = prato?.Id,
+            Especial = especial,
+            NomePrato = prato?.Nome ?? Pedido.NomeEspecial,
+            Itens = prato?.Itens ?? [],
+            Preco = prato?.Preco,
             Observacao = observacao,
             LocalEntrega = colaborador.Filial is { } f ? $"{empresa.Nome} – {f.Nome}" : empresa.Nome,
-            ValorAPagar = prato.Preco is { } p2 ? Math.Max(0, p2 - empresa.ValorSubsidio) : 0,
+            ValorAPagar = prato?.Preco is { } p2 ? Math.Max(0, p2 - empresa.ValorSubsidio) : 0,
             Data = hoje,
             CriadoEm = agora,
             ConsumoId = consumo.Id,
@@ -123,7 +142,10 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         return new ResultadoPedido(ParaColaborador(pedido, restaurante, agora), null);
     }
 
-    /// <summary>Pedidos confirmados de hoje: o do próprio colaborador primeiro, depois os que ele fez para outras pessoas.</summary>
+    /// <summary>
+    /// Pedidos confirmados de hoje que ainda não foram entregues: o do próprio colaborador primeiro, depois os para terceiros.
+    /// Passado o horário de entrega do restaurante, o pedido sai da tela e fica só no histórico.
+    /// </summary>
     public async Task<List<MeuPedido>> DeHojeAsync(Guid colaboradorId, CancellationToken ct = default)
     {
         var agora = relogio.GetUtcNow();
@@ -132,7 +154,9 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         var pedidos = await db.Pedidos.AsNoTracking().Include(p => p.Restaurante)
             .Where(p => p.ColaboradorId == colaboradorId && p.Data == hoje && p.Status == StatusPedido.Confirmado)
             .OrderBy(p => p.ParaTerceiro != null).ThenBy(p => p.CriadoEm).ToListAsync(ct);
-        return pedidos.Select(p => ParaColaborador(p, p.Restaurante!, agora)).ToList();
+        var hora = Regras.HoraEmBrasilia(agora);
+        return pedidos.Where(p => p.Restaurante!.EntregaAs is not { } entrega || hora <= entrega)
+            .Select(p => ParaColaborador(p, p.Restaurante!, agora)).ToList();
     }
 
     /// <summary>O colaborador cancela o próprio pedido, só no dia e até o horário limite. Devolve o erro, ou null.</summary>

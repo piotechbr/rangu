@@ -550,6 +550,9 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Especial")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid?>("FilialId")
                         .HasColumnType("uuid");
 
@@ -568,14 +571,14 @@ namespace Rangu.Infrastructure.Migrations
                         .HasColumnType("character varying(120)");
 
                     b.Property<string>("Observacao")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<string>("ParaTerceiro")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<Guid>("PratoId")
+                    b.Property<Guid?>("PratoId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal?>("Preco")
@@ -685,6 +688,9 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AceitaPedidoEspecial")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("AceitaTerceiros")
                         .HasColumnType("boolean");
@@ -1000,8 +1006,7 @@ namespace Rangu.Infrastructure.Migrations
                     b.HasOne("Rangu.Domain.Prato", null)
                         .WithMany()
                         .HasForeignKey("PratoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Rangu.Domain.Restaurante", "Restaurante")
                         .WithMany()

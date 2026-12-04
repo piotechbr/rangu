@@ -110,6 +110,13 @@
                             }
                         </ul>
                     }
+                    @if (PodePedirEspecial(r))
+                    {
+                        <button type="button" class="pedido-especial" @onclick="() => Abrir(r, Especial)">
+                            <span><strong>Pedido especial</strong><small>Descreva o que você quer: só carne, sem carne, só salada…</small></span>
+                            <span class="seta" aria-hidden="true">›</span>
+                        </button>
+                    }
                 </section>
             }
         }
@@ -157,10 +164,10 @@
                     <dt>Valor</dt><dd>@Valor(esc, p)</dd>
                 </dl>
 
-                <label class="form-label" for="obs">Observação (opcional)</label>
-                <textarea id="obs" class="form-control form-control-lg" rows="3" maxlength="200" @bind="observacao" @bind:event="oninput"
-                          placeholder="Ex.: sem cebola, molho à parte"></textarea>
-                <div class="apoio pequeno contador">@(observacao?.Length ?? 0)/200</div>
+                <label class="form-label" for="obs">@(EhEspecial ? "Descreva o seu pedido *" : "Observação (opcional)")</label>
+                <textarea id="obs" class="form-control form-control-lg" rows="@(EhEspecial ? 4 : 3)" maxlength="300" @bind="observacao" @bind:event="oninput"
+                          placeholder="@(EhEspecial ? "Ex.: só carne e salada, sem arroz e feijão" : "Ex.: sem cebola, molho à parte")"></textarea>
+                <div class="apoio pequeno contador">@(observacao?.Length ?? 0)/300</div>
 
                 @if (erroPedido is not null)
                 {
@@ -173,11 +180,11 @@
             {
                 <h2 id="titulo-pedido">Confirma o pedido?</h2>
                 <dl class="pedido-dados resumo">
-                    <dt>Prato</dt><dd><strong>@esc.Nome</strong> · @re.Nome</dd>
+                    <dt>@(EhEspecial ? "Tipo" : "Prato")</dt><dd><strong>@esc.Nome</strong> · @re.Nome</dd>
                     <dt>Para</dt><dd>@(paraOutra ? Limpo(terceiro) : "Você")</dd>
                     <dt>Entrega</dt><dd>@(re.EntregaAs is null ? "no horário do restaurante" : $"às {re.EntregaAs}") · @LocalDeEntrega(p)</dd>
                     <dt>Valor</dt><dd>@Valor(esc, p)</dd>
-                    @if (!string.IsNullOrWhiteSpace(observacao)) { <dt>Obs.</dt><dd>@observacao.Trim()</dd> }
+                    @if (!string.IsNullOrWhiteSpace(observacao)) { <dt>@(EhEspecial ? "Pedido" : "Obs.")</dt><dd>@observacao.Trim()</dd> }
                 </dl>
                 @if (erroPedido is not null)
                 {
@@ -229,6 +236,13 @@
         }
     }
 
+    // Item fixo "Pedido especial": não é um prato do cardápio (id vazio).
+    private static readonly PratoDoCardapio Especial = new(Guid.Empty, "Pedido especial", "Você descreve o que quer; o restaurante prepara.", [], null, null, null, false);
+    private bool EhEspecial => escolhido?.Id == Guid.Empty;
+
+    private bool PodePedirEspecial(RestauranteConveniado r) =>
+        r.AceitaPedidoEspecial && r.AceitaPedidoAgora && (MeuProprio is null || r.AceitaTerceiros);
+
     // Sem pedido próprio: pede para si. Já com o dele: só se o restaurante aceita pedido para terceiros.
     private bool PodePedir(RestauranteConveniado r, PratoDoCardapio prato) =>
         r.AceitaPedidoAgora && !prato.Esgotado && (MeuProprio is null || r.AceitaTerceiros);
@@ -254,6 +268,11 @@
     private void Revisar()
     {
         erroPedido = null;
+        if (EhEspecial && string.IsNullOrWhiteSpace(observacao))
+        {
+            erroPedido = "Descreva o seu pedido especial.";
+            return;
+        }
         if (paraOutra && Limpo(terceiro) == "")
         {
             erroPedido = "Informe o nome ou a empresa de quem vai receber.";
@@ -266,7 +285,8 @@
 
     private static string LocalDeEntrega(PerfilColaborador p) => p.Empresa;
 
-    private static string Valor(PratoDoCardapio prato, PerfilColaborador p) =>
+    private string Valor(PratoDoCardapio prato, PerfilColaborador p) =>
+        EhEspecial ? "Conta como uma refeição do benefício. Se passar do valor, o restaurante combina a diferença com você." :
         prato.Preco is not { } preco || preco <= p.ValorSubsidio
             ? "Coberto pelo benefício"
             : $"{Formato.Reais(preco)}: a empresa paga {Formato.Reais(p.ValorSubsidio)} e você paga {Formato.Reais(preco - p.ValorSubsidio)} na entrega";
@@ -276,7 +296,9 @@
         if (escolhido is null) return;
         ocupado = true;
         erroPedido = null;
-        var r = await Api.PedirAsync(new PedidoNovo(escolhido.Id, observacao, paraOutra ? Limpo(terceiro) : null));
+        var r = await Api.PedirAsync(EhEspecial
+            ? new PedidoNovo(null, observacao, paraOutra ? Limpo(terceiro) : null, restauranteEscolhido!.Id)
+            : new PedidoNovo(escolhido.Id, observacao, paraOutra ? Limpo(terceiro) : null));
         ocupado = false;
         if (r.Valor is { } ok)
         {
