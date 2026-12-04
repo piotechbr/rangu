@@ -56,8 +56,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 // App do colaborador (Blazor WebAssembly / PWA) servido pela própria API.
-app.UseBlazorFrameworkFiles();
-app.UseStaticFiles();
+app.MapStaticAssets(); // nomes com hash do .NET 10 e index.html com os nomes já resolvidos
 
 app.UseRateLimiter();
 app.UseAuthentication();
