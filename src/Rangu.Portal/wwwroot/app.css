@@ -286,11 +286,13 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
     border: .16em solid currentColor; border-right-color: transparent; border-radius: 50%;
     animation: rangu-girar .7s linear infinite;
 }
-.carregando { display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: 2.5rem 1rem; color: #6b5f55; font-weight: 600; }
-.carregando::before {
-    content: ""; width: 2.6rem; height: 2.6rem; border-radius: 50%;
-    border: .3rem solid #f3e3d6; border-top-color: #c2410c;
-    animation: rangu-girar .8s linear infinite;
+/* Carregando: ícone do Rangu parado no centro e o anel laranja girando em volta. */
+.carregando { --topo: 2.5rem; position: relative; display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: var(--topo) 1rem 2.5rem; color: #6b5f55; font-weight: 600; }
+.carregando::before { content: ""; width: 3rem; height: 3rem; margin: .85rem 0; border-radius: .75rem; background: url("logo.svg") center / contain no-repeat; }
+.carregando::after {
+    content: ""; position: absolute; top: var(--topo); left: 50%; width: 4.7rem; height: 4.7rem; margin-left: -2.35rem; box-sizing: border-box;
+    border-radius: 50%; border: .25rem solid #f3e3d6; border-top-color: #c2410c;
+    animation: rangu-girar .9s linear infinite;
 }
-.carregando.tela-cheia { min-height: 60vh; justify-content: center; }
-@media (prefers-reduced-motion: reduce) { .girando::after, .carregando::before { animation-duration: 2s; } }
+.carregando.tela-cheia { --topo: 24vh; min-height: 60vh; }
+@media (prefers-reduced-motion: reduce) { .girando::after, .carregando::after { animation-duration: 2s; } }
