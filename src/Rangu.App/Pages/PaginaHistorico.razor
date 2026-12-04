@@ -3,9 +3,10 @@
 
 <PageTitle>Histórico – Rangu</PageTitle>
 
-@if (Pronta)
+@if (Pronta && Sessao.Perfil is { } p)
 {
     <main class="tela">
+        <CartaoPessoa Perfil="p" />
         <h1>Histórico</h1>
 
         <div class="seletor-mes">

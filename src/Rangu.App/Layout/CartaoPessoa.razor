@@ -1,0 +1,20 @@
+@* Identificação do colaborador no topo das telas (foto ou iniciais, nome, matrícula, setor e empresa) *@
+<header class="cartao-pessoa">
+    @if (Perfil.FotoUrl is not null)
+    {
+        <img src="@Perfil.FotoUrl" alt="" class="foto" />
+    }
+    else
+    {
+        <div class="foto iniciais" aria-hidden="true">@Formato.Iniciais(Perfil.Nome)</div>
+    }
+    <div>
+        <div class="nome">@Perfil.Nome</div>
+        <div>Matrícula @Perfil.Matricula@(Perfil.Setor is null ? "" : $" · {Perfil.Setor}")</div>
+        <div class="apoio">@Perfil.Empresa</div>
+    </div>
+</header>
+
+@code {
+    [Parameter, EditorRequired] public PerfilColaborador Perfil { get; set; } = default!;
+}

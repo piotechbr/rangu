@@ -36,7 +36,7 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
 
 /* QR */
 .cartao-pessoa { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; }
-.cartao-pessoa h1 { margin: 0; font-size: 1.4rem; }
+.cartao-pessoa .nome { margin: 0; font-size: 1.4rem; font-weight: 700; line-height: 1.2; }
 .foto { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex: none; }
 .iniciais { background: var(--rangu-primaria); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; font-weight: 700; }
 

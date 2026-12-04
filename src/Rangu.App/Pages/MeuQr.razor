@@ -8,21 +8,8 @@
 @if (Pronta && Sessao.Perfil is { } p)
 {
     <main class="tela tela-qr">
-        <header class="cartao-pessoa">
-            @if (p.FotoUrl is not null)
-            {
-                <img src="@p.FotoUrl" alt="" class="foto" />
-            }
-            else
-            {
-                <div class="foto iniciais" aria-hidden="true">@Formato.Iniciais(p.Nome)</div>
-            }
-            <div>
-                <h1>@p.Nome</h1>
-                <div>Matrícula @p.Matricula@(p.Setor is null ? "" : $" · {p.Setor}")</div>
-                <div class="apoio">@p.Empresa</div>
-            </div>
-        </header>
+        <CartaoPessoa Perfil="p" />
+        <h1 class="visually-hidden">Meu QR code</h1>
 
         <section class="qr-area" aria-label="QR code para mostrar no restaurante">
             <div class="qr">@((MarkupString)svg)</div>
