@@ -1,4 +1,6 @@
 @inherits LayoutComponentBase
+@implements IDisposable
+@inject Carregamento Carregando
 
 <header class="topo nao-imprimir">
     <a class="marca" href=""><img src="logo.svg" alt="" class="logo" />Rangu</a>
@@ -39,8 +41,22 @@
     @Body
 </main>
 
+@if (Carregando.Ativo)
+{
+    @* Só aparece se o carregamento passar de 0,2 s (CSS), para não piscar. *@
+    <div class="carregando-sobre nao-imprimir" role="status"><p class="carregando">Carregando…</p></div>
+}
+
 <div id="blazor-error-ui" data-nosnippet>
     Ocorreu um erro inesperado.
     <a href="." class="reload">Recarregar</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    protected override void OnInitialized() => Carregando.Mudou += Atualizar;
+
+    private void Atualizar() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Carregando.Mudou -= Atualizar;
+}

@@ -296,3 +296,14 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
 }
 .carregando.tela-cheia { --topo: 24vh; min-height: 60vh; }
 @media (prefers-reduced-motion: reduce) { .girando::after, .carregando::after { animation-duration: 2s; } }
+/* Carregamento das telas do portal: ícone e anel sobre o conteúdo, só depois de 0,2 s. */
+@keyframes rangu-aparecer { from { opacity: 0; } to { opacity: 1; } }
+.carregando-sobre {
+    position: fixed; inset: 60px 0 0 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center;
+    padding-top: 18vh; background: rgba(250, 247, 242, .75); animation: rangu-aparecer .2s ease-out .2s both;
+}
+.carregando-sobre .carregando { background: #fff; border-radius: 1rem; padding: 1.75rem 2.5rem 1.5rem; --topo: 1.75rem; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
+/* Aviso de reconexão do portal com o ícone do Rangu e as cores da marca. */
+#components-reconnect-modal .components-rejoining-animation { width: auto; height: auto; }
+#components-reconnect-modal .carregando { --topo: .25rem; padding-bottom: .25rem; }
+#components-reconnect-modal button { background-color: #c2410c; border-color: #c2410c; }

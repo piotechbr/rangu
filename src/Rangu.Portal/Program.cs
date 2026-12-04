@@ -23,6 +23,7 @@ builder.Services.AddDataProtection()
     .SetApplicationName("rangu");
 
 builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddScoped<Rangu.Portal.Components.Shared.Carregamento>();
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
     .AddIdentityCookies(c => c.ApplicationCookie?.Configure(o =>
     {

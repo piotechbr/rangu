@@ -16,6 +16,7 @@ public abstract class PaginaEmpresa : ComponentBase
     [Inject] protected IDbContextFactory<RanguDbContext> Banco { get; set; } = default!;
     [Inject] protected IServiceScopeFactory Escopos { get; set; } = default!;
     [Inject] protected NavigationManager Nav { get; set; } = default!;
+    [Inject] protected Carregamento Carregando { get; set; } = default!;
     [Inject] protected IJSRuntime JS { get; set; } = default!;
 
     protected Guid EmpresaId { get; private set; }
@@ -26,7 +27,7 @@ public abstract class PaginaEmpresa : ComponentBase
     }
 
     // Recarrega também quando só o endereço muda (ex.: de .../novo para .../{id}): o Blazor reaproveita a tela.
-    protected override Task OnParametersSetAsync() => CarregarAsync();
+    protected override Task OnParametersSetAsync() => Carregando.ExecutarAsync(CarregarAsync);
 
     protected virtual Task CarregarAsync() => Task.CompletedTask;
 
@@ -45,8 +46,9 @@ public abstract class PaginaAdmin : ComponentBase
     [Inject] protected IDbContextFactory<RanguDbContext> Banco { get; set; } = default!;
     [Inject] protected IServiceScopeFactory Escopos { get; set; } = default!;
     [Inject] protected NavigationManager Nav { get; set; } = default!;
+    [Inject] protected Carregamento Carregando { get; set; } = default!;
 
-    protected override Task OnParametersSetAsync() => CarregarAsync();
+    protected override Task OnParametersSetAsync() => Carregando.ExecutarAsync(CarregarAsync);
 
     protected virtual Task CarregarAsync() => Task.CompletedTask;
 }
@@ -59,6 +61,7 @@ public abstract class PaginaRestaurante : ComponentBase
     [Inject] protected IDbContextFactory<RanguDbContext> Banco { get; set; } = default!;
     [Inject] protected CardapioService Cardapio { get; set; } = default!;
     [Inject] protected NavigationManager Nav { get; set; } = default!;
+    [Inject] protected Carregamento Carregando { get; set; } = default!;
     [Inject] protected TimeProvider Relogio { get; set; } = default!;
 
     protected Guid RestauranteId { get; private set; }
@@ -71,7 +74,7 @@ public abstract class PaginaRestaurante : ComponentBase
         RestauranteId = (await Auth).User.RestauranteId()!.Value;
     }
 
-    protected override Task OnParametersSetAsync() => CarregarAsync();
+    protected override Task OnParametersSetAsync() => Carregando.ExecutarAsync(CarregarAsync);
 
     protected virtual Task CarregarAsync() => Task.CompletedTask;
 }
