@@ -75,11 +75,11 @@ public class ConsumoService(RanguDbContext db, TimeProvider relogio)
             return Falha(ErroConsumo.ColaboradorInativo, "Colaborador sem direito ao benefício (inativo).", identificado);
 
         var convenios = await db.Convenios
-            .Where(v => v.EmpresaId == empresa.Id && v.RestauranteId == restauranteId && v.Presencial)
+            .Where(v => v.EmpresaId == empresa.Id && v.RestauranteId == restauranteId)
             .ToListAsync(ct);
-        var convenio = convenios.FirstOrDefault(v => v.VigenteEm(hoje));
+        var convenio = convenios.FirstOrDefault(v => v.Presencial && v.VigenteEm(hoje));
         if (convenio is null)
-            return Falha(ErroConsumo.SemConvenio, $"Este restaurante não tem convênio ativo com {empresa.Nome}.", identificado);
+            return Falha(ErroConsumo.SemConvenio, await MotivoSemConvenioAsync(convenios, empresa.Nome, restauranteId, hoje, ct), identificado);
 
         var usoAnterior = await UsoDoDiaAsync(colaborador.Id, hoje, ct);
         if (usoAnterior is not null)
@@ -127,6 +127,20 @@ public class ConsumoService(RanguDbContext db, TimeProvider relogio)
         var hora = uso is null ? "" : $" às {TimeZoneInfo.ConvertTime(uso.RegistradoEm, Regras.FusoBrasilia):HH:mm}";
         return new ResultadoConsumo(false, ErroConsumo.JaUsouHoje,
             $"O benefício de hoje já foi usado{onde}{hora}.", colaborador, null, 0, uso?.RegistradoEm);
+    }
+
+    /// <summary>Explica ao caixa por que o convênio não vale: outro restaurante, só entrega, ainda não começou ou encerrado.</summary>
+    private async Task<string> MotivoSemConvenioAsync(List<Convenio> convenios, string empresa, Guid restauranteId, DateOnly hoje, CancellationToken ct)
+    {
+        var restaurante = await db.Restaurantes.Where(r => r.Id == restauranteId).Select(r => r.Nome).FirstOrDefaultAsync(ct) ?? "Este restaurante";
+        var vigentes = convenios.Where(v => v.VigenteEm(hoje)).ToList();
+        if (vigentes.Count > 0)
+            return $"O convênio de {restaurante} com {empresa} é só para entrega, não para comer no local.";
+        if (convenios.Where(v => v.Ativo && v.Inicio > hoje).MinBy(v => v.Inicio) is { } futuro)
+            return $"O convênio de {restaurante} com {empresa} começa em {futuro.Inicio:dd/MM/yyyy}.";
+        if (convenios.Count > 0)
+            return $"O convênio de {restaurante} com {empresa} está encerrado.";
+        return $"{restaurante} não tem convênio com {empresa}. Confira se o caixa entrou com o login deste restaurante.";
     }
 
     private static ResultadoConsumo Falha(ErroConsumo erro, string mensagem, ColaboradorIdentificado? colaborador = null) =>
