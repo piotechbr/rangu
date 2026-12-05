@@ -450,3 +450,14 @@ html, body { overflow-x: clip; }
     .tabela tbody td.col-foto:first-child + td { font-weight: 700; font-size: 1.05rem; justify-content: flex-start; text-align: left; border-bottom: 0; }
     .tabela tbody td.col-foto:first-child + td::before { content: none; }
 }
+.menu-conta a.usuario { text-decoration: none; transition: box-shadow .15s; }
+.menu-conta a.usuario:hover, .menu-conta a.usuario.active { box-shadow: 0 0 0 2px var(--rangu-primaria); }
+.menu-conta .link-conta { display: none; }
+@media screen and (max-width: 899px) {
+    .menu-conta { flex-direction: column; align-items: stretch; gap: .5rem; }
+    .menu-conta .link-conta { display: inline-flex; width: 100%; }
+}
+.dados-conta { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0; }
+.dados-conta dt { color: #6b7280; font-weight: 600; }
+.dados-conta dd { margin: 0; overflow-wrap: anywhere; }
+.duas-colunas > .cartao { margin-bottom: 0; }

@@ -83,6 +83,15 @@ app.MapGet("/imagens/{id:guid}", async (Guid id, bool? mini, IDbContextFactory<R
     return Results.File(bytes, "image/jpeg");
 });
 
+// Depois de trocar a senha: emite o cookie de novo com o carimbo de segurança novo (as outras sessões caem).
+app.MapGet("/conta/renovar", async (SignInManager<Usuario> s, HttpContext http) =>
+{
+    var u = await s.UserManager.GetUserAsync(http.User);
+    if (u is null) return Results.LocalRedirect("/entrar");
+    await s.RefreshSignInAsync(u);
+    return Results.LocalRedirect("/conta?senha=trocada");
+}).RequireAuthorization();
+
 app.MapPost("/sair", async (SignInManager<Usuario> s) =>
 {
     await s.SignOutAsync();

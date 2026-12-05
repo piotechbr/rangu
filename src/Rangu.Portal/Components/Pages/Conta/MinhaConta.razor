@@ -1,0 +1,97 @@
+@page "/conta"
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Identity
+@inject IServiceScopeFactory Escopos
+@inject NavigationManager Nav
+
+<PageTitle>Minha conta – Rangu</PageTitle>
+
+<div class="titulo-pagina"><h1>Minha conta</h1></div>
+
+<div class="duas-colunas">
+    <section class="cartao">
+        <h2>Meus dados</h2>
+        <dl class="dados-conta">
+            <dt>Nome</dt><dd>@nome</dd>
+            <dt>E-mail</dt><dd>@email</dd>
+        </dl>
+    </section>
+
+    <section class="cartao">
+        <h2>Trocar senha</h2>
+        @if (Senha == "trocada")
+        {
+            <div class="alert alert-success" role="status">Senha trocada. Use a nova senha no próximo acesso.</div>
+        }
+        @if (erro is not null)
+        {
+            <div class="alert alert-danger" role="alert">@erro</div>
+        }
+        <form @onsubmit="TrocarAsync" @onsubmit:preventDefault>
+            <label class="form-label" for="atual">Senha atual</label>
+            <input id="atual" type="password" class="form-control form-control-lg" @bind="atual" autocomplete="current-password" />
+            <label class="form-label mt-3" for="nova">Nova senha (mínimo 8 caracteres, com maiúscula, minúscula e número)</label>
+            <input id="nova" type="password" class="form-control form-control-lg" @bind="nova" autocomplete="new-password" />
+            <label class="form-label mt-3" for="repetir">Repita a nova senha</label>
+            <input id="repetir" type="password" class="form-control form-control-lg" @bind="repetir" autocomplete="new-password" />
+            <button type="submit" class="btn btn-primary btn-lg w-100 mt-4" disabled="@ocupado">Trocar senha</button>
+        </form>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? Senha { get; set; }
+
+    private string? nome, email, erro;
+    private string atual = "", nova = "", repetir = "";
+    private bool ocupado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth).User;
+        nome = user.Nome();
+        using var escopo = Escopos.CreateScope();
+        var users = escopo.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+        email = (await users.GetUserAsync(user))?.Email;
+    }
+
+    private async Task TrocarAsync()
+    {
+        erro = null;
+        Senha = null;
+        if (string.IsNullOrEmpty(atual) || string.IsNullOrEmpty(nova)) { erro = "Preencha a senha atual e a nova."; return; }
+        if (nova != repetir) { erro = "A nova senha e a repetição não são iguais."; return; }
+        if (nova == atual) { erro = "A nova senha precisa ser diferente da atual."; return; }
+
+        ocupado = true;
+        try
+        {
+            using var escopo = Escopos.CreateScope();
+            var users = escopo.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
+            var u = await users.GetUserAsync((await Auth).User);
+            if (u is null) { erro = "Sessão expirada. Entre de novo."; return; }
+            var r = await users.ChangePasswordAsync(u, atual, nova);
+            if (!r.Succeeded)
+            {
+                erro = string.Join(" ", r.Errors.Select(e => Traduzir(e.Code, e.Description)).Distinct());
+                return;
+            }
+            atual = nova = repetir = "";
+            // A troca muda o carimbo de segurança: renova o cookie deste navegador para não cair depois.
+            Nav.NavigateTo("conta/renovar", forceLoad: true);
+        }
+        finally { ocupado = false; }
+    }
+
+    private static string Traduzir(string codigo, string descricao) => codigo switch
+    {
+        "PasswordMismatch" => "Senha atual incorreta.",
+        "PasswordTooShort" => "A nova senha precisa ter pelo menos 8 caracteres.",
+        "PasswordRequiresDigit" => "Use pelo menos um número.",
+        "PasswordRequiresUpper" => "Use pelo menos uma letra maiúscula.",
+        "PasswordRequiresLower" => "Use pelo menos uma letra minúscula.",
+        "PasswordRequiresUniqueChars" => "Use caracteres mais variados.",
+        _ => descricao,
+    };
+}

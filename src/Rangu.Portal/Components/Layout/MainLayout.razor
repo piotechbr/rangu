@@ -40,7 +40,8 @@
                     }
                 </nav>
                 <div class="menu-conta">
-                    <span class="usuario" title="@context.User.Nome()">@Iniciais(context.User.Nome())</span>
+                    <NavLink href="conta" class="usuario" title="@($"Minha conta: {context.User.Nome()}")" aria-label="Minha conta">@Iniciais(context.User.Nome())</NavLink>
+                    <NavLink href="conta" class="btn btn-sair link-conta">Minha conta</NavLink>
                     <form action="sair" method="post">
                         <AntiforgeryToken />
                         <button type="submit" class="btn btn-sair">Sair</button>
