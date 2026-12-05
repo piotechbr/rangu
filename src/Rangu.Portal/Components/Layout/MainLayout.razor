@@ -1,38 +1,52 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject Carregamento Carregando
+@inject NavigationManager Nav
 
 <header class="topo nao-imprimir">
     <a class="marca" href=""><img src="logo.svg" alt="" class="logo" />Rangu</a>
     <AuthorizeView>
         <Authorized>
-            <nav class="menu">
-                @switch (context.User.Perfil())
-                {
-                    case PerfilUsuario.Restaurante:
-                        <NavLink href="restaurante/leitura">Hoje</NavLink>
-                        <NavLink href="restaurante/pedidos">Pedidos</NavLink>
-                        <NavLink href="restaurante/cardapio">Cardápio</NavLink>
-                        <NavLink href="restaurante/ajustes">Ajustes</NavLink>
-                        break;
-                    case PerfilUsuario.Empresa:
-                        <NavLink href="empresa" Match="NavLinkMatch.All">Início</NavLink>
-                        <NavLink href="empresa/colaboradores">Colaboradores</NavLink>
-                        <NavLink href="empresa/filiais">Filiais</NavLink>
-                        <NavLink href="empresa/restaurantes">Restaurantes</NavLink>
-                        <NavLink href="empresa/folha">Folha</NavLink>
-                        <NavLink href="empresa/regras">Regras</NavLink>
-                        break;
-                    case PerfilUsuario.AdminPlataforma:
-                        <NavLink href="admin" Match="NavLinkMatch.All">Empresas e restaurantes</NavLink>
-                        break;
-                }
-            </nav>
-            <span class="usuario">@context.User.Nome()</span>
-            <form action="sair" method="post">
-                <AntiforgeryToken />
-                <button type="submit" class="btn btn-outline-light">Sair</button>
-            </form>
+            <button type="button" class="menu-botao sem-spinner" aria-label="Abrir menu" aria-expanded="@(menuAberto ? "true" : "false")"
+                    aria-controls="menu-principal" @onclick="() => menuAberto = !menuAberto">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="menu-fundo @(menuAberto ? "aberto" : "")" @onclick="() => menuAberto = false"></div>
+            <div id="menu-principal" class="menu-gaveta @(menuAberto ? "aberto" : "")">
+                <div class="menu-cabeca">
+                    <span class="usuario-nome">@context.User.Nome()</span>
+                    <button type="button" class="menu-fechar sem-spinner" aria-label="Fechar menu" @onclick="() => menuAberto = false">✕</button>
+                </div>
+                <nav class="menu" @onclick="() => menuAberto = false">
+                    @switch (context.User.Perfil())
+                    {
+                        case PerfilUsuario.Restaurante:
+                            <NavLink href="restaurante/leitura">Hoje</NavLink>
+                            <NavLink href="restaurante/pedidos">Pedidos</NavLink>
+                            <NavLink href="restaurante/cardapio">Cardápio</NavLink>
+                            <NavLink href="restaurante/ajustes">Ajustes</NavLink>
+                            break;
+                        case PerfilUsuario.Empresa:
+                            <NavLink href="empresa" Match="NavLinkMatch.All">Início</NavLink>
+                            <NavLink href="empresa/colaboradores">Colaboradores</NavLink>
+                            <NavLink href="empresa/filiais">Filiais</NavLink>
+                            <NavLink href="empresa/restaurantes">Restaurantes</NavLink>
+                            <NavLink href="empresa/folha">Folha</NavLink>
+                            <NavLink href="empresa/regras">Regras</NavLink>
+                            break;
+                        case PerfilUsuario.AdminPlataforma:
+                            <NavLink href="admin" Match="NavLinkMatch.All">Empresas e restaurantes</NavLink>
+                            break;
+                    }
+                </nav>
+                <div class="menu-conta">
+                    <span class="usuario" title="@context.User.Nome()">@Iniciais(context.User.Nome())</span>
+                    <form action="sair" method="post">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn btn-sair">Sair</button>
+                    </form>
+                </div>
+            </div>
         </Authorized>
     </AuthorizeView>
 </header>
@@ -54,9 +68,37 @@
 </div>
 
 @code {
-    protected override void OnInitialized() => Carregando.Mudou += Atualizar;
+    private bool menuAberto;
+
+    protected override void OnInitialized()
+    {
+        Carregando.Mudou += Atualizar;
+        Nav.LocationChanged += Navegou;
+    }
 
     private void Atualizar() => _ = InvokeAsync(StateHasChanged);
 
-    public void Dispose() => Carregando.Mudou -= Atualizar;
+    private void Navegou(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (!menuAberto) return;
+        menuAberto = false;
+        Atualizar();
+    }
+
+    private static string Iniciais(string? nome)
+    {
+        var partes = (nome ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return partes.Length switch
+        {
+            0 => "?",
+            1 => partes[0][..1].ToUpperInvariant(),
+            _ => (partes[0][..1] + partes[^1][..1]).ToUpperInvariant(),
+        };
+    }
+
+    public void Dispose()
+    {
+        Carregando.Mudou -= Atualizar;
+        Nav.LocationChanged -= Navegou;
+    }
 }

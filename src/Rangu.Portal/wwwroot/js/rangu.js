@@ -43,3 +43,28 @@ window.rangu = {
         delete b.dataset.estavaDesativado;
     }, true);
 })();
+
+// Tabelas no celular: cada linha vira um cartão; o nome da coluna vai em data-label de cada célula.
+(() => {
+    const rotular = () => {
+        for (const t of document.querySelectorAll("table.tabela")) {
+            const titulos = [...t.querySelectorAll("thead tr:last-child th")].map(th => th.innerText.trim());
+            if (!titulos.length) continue;
+            for (const tr of t.querySelectorAll("tbody tr, tfoot tr")) {
+                let i = 0;
+                for (const td of tr.children) {
+                    const rotulo = titulos[i] ?? "";
+                    if (td.dataset.label !== rotulo) td.dataset.label = rotulo;
+                    i += td.colSpan || 1;
+                }
+            }
+        }
+    };
+    let agendado = false;
+    new MutationObserver(() => {
+        if (agendado) return;
+        agendado = true;
+        requestAnimationFrame(() => { agendado = false; rotular(); });
+    }).observe(document.documentElement, { subtree: true, childList: true });
+    document.addEventListener("DOMContentLoaded", rotular);
+})();
