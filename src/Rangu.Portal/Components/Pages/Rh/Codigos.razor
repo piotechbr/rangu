@@ -4,7 +4,7 @@
 @inject IConfiguration Config
 @using Microsoft.EntityFrameworkCore
 
-<PageTitle>Códigos de ativação – Rangu</PageTitle>
+<PageTitle>Códigos de ativação – RefeClub</PageTitle>
 
 <div class="nao-imprimir">
     <a class="voltar" href="empresa/colaboradores">‹ Voltar para colaboradores</a>
@@ -31,7 +31,7 @@
     @foreach (var c in Filtrados)
     {
         <article class="cartao-ativacao">
-            <div class="cabeca"><strong>Rangu</strong><span>@empresaNome</span></div>
+            <div class="cabeca"><strong>RefeClub</strong><span>@empresaNome</span></div>
             <div class="corpo">
                 <div class="qr">@((MarkupString)qrApp)</div>
                 <div>

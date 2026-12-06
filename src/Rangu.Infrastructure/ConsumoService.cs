@@ -32,7 +32,7 @@ public class ConsumoService(RanguDbContext db, TimeProvider relogio)
     public Task<ResultadoConsumo> RegistrarPorQrAsync(Guid restauranteId, Guid usuarioId, string conteudoQr, CancellationToken ct = default)
     {
         if (!CodigoTemporario.TentarLerQr(conteudoQr, out var colaboradorId, out var codigo))
-            return Task.FromResult(Falha(ErroConsumo.CodigoInvalido, "Este QR code não é do Rangu."));
+            return Task.FromResult(Falha(ErroConsumo.CodigoInvalido, "Este QR code não é do RefeClub."));
 
         return RegistrarAsync(restauranteId, usuarioId, OrigemConsumo.QrCode, codigo,
             q => q.Where(c => c.Id == colaboradorId), ct);

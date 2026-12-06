@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <rect width="512" height="512" rx="112" fill="#c2410c"/>
   <g transform="translate(256 256) scale(1) translate(-256 -256)">
-  <!-- Símbolo do Rangu: prato com garfo e faca, em branco. Fica dentro da área segura (80% central). -->
+  <!-- Símbolo do RefeClub: prato com garfo e faca, em branco. Fica dentro da área segura (80% central). -->
   <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
     <!-- prato -->
     <circle cx="256" cy="262" r="98" stroke-width="22"/>

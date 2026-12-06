@@ -6,7 +6,7 @@
 @inject TimeProvider Relogio
 @using Microsoft.EntityFrameworkCore
 
-<PageTitle>@(Id is null ? "Novo restaurante conveniado" : nome) – Rangu</PageTitle>
+<PageTitle>@(Id is null ? "Novo restaurante conveniado" : nome) – RefeClub</PageTitle>
 
 <a class="voltar" href="empresa/restaurantes">‹ Voltar para restaurantes</a>
 <h1>@(Id is null ? "Novo restaurante conveniado" : nome)</h1>
@@ -22,7 +22,7 @@
         <div class="campo">
             <label class="form-label" for="cnpj">CNPJ do restaurante *</label>
             <input id="cnpj" class="form-control form-control-lg" @bind="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" />
-            <span class="texto-apoio">Se o restaurante já usa o Rangu (atende outra empresa), aproveitamos o cadastro dele.</span>
+            <span class="texto-apoio">Se o restaurante já usa o RefeClub (atende outra empresa), aproveitamos o cadastro dele.</span>
         </div>
         <div class="acoes-form">
             <button type="submit" class="btn btn-primary btn-lg">Continuar</button>
@@ -35,7 +35,7 @@ else if (carregado)
         @if (jaExistia && Id is null)
         {
             <div class="largo cartao-info">
-                <strong>Este restaurante já usa o Rangu.</strong> Confira os dados e escolha as regras do convênio com a sua empresa.
+                <strong>Este restaurante já usa o RefeClub.</strong> Confira os dados e escolha as regras do convênio com a sua empresa.
             </div>
         }
         <h2 class="largo">Restaurante</h2>
@@ -131,7 +131,7 @@ else if (carregado)
         {
             <section class="bloco">
                 <h2>Acessos do caixa</h2>
-                <p class="texto-apoio">Este restaurante atende outras empresas, então os acessos do caixa são cuidados pelo próprio restaurante ou pela administração do Rangu.</p>
+                <p class="texto-apoio">Este restaurante atende outras empresas, então os acessos do caixa são cuidados pelo próprio restaurante ou pela administração do RefeClub.</p>
             </section>
         }
     }

@@ -2,7 +2,7 @@ namespace Rangu.Portal.Components.Shared;
 
 /// <summary>
 /// Quantas telas estão carregando dados agora (uma instância por usuário conectado).
-/// O layout mostra o ícone do Rangu com o anel girando enquanto houver carregamento.
+/// O layout mostra o ícone do RefeClub com o anel girando enquanto houver carregamento.
 /// </summary>
 public sealed class Carregamento
 {

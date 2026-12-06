@@ -31,7 +31,7 @@ public static class Inicializacao
         var admin = new Usuario
         {
             UserName = email, Email = email, EmailConfirmed = true,
-            Nome = "Administração Rangu", Perfil = PerfilUsuario.AdminPlataforma,
+            Nome = "Administração RefeClub", Perfil = PerfilUsuario.AdminPlataforma,
         };
         var r = await users.CreateAsync(admin, senha);
         if (r.Succeeded) log.LogInformation("Primeiro administrador criado: {Email}", email);

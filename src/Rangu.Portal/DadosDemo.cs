@@ -86,7 +86,7 @@ public static class DadosDemo
         await db.SaveChangesAsync();
 
         var users = sp.GetRequiredService<UserManager<Usuario>>();
-        await Criar(users, "admin@rangu.local", "Administração Rangu", PerfilUsuario.AdminPlataforma);
+        await Criar(users, "admin@rangu.local", "Administração RefeClub", PerfilUsuario.AdminPlataforma);
         await Criar(users, "empresa@rangu.local", "RH Empresa Demo", PerfilUsuario.Empresa, empresaId: empresa.Id);
         await Criar(users, "restaurante@rangu.local", "Caixa Restaurante Demo", PerfilUsuario.Restaurante, restauranteId: restaurante.Id);
     }
