@@ -61,7 +61,8 @@
     {
         await using var db = await Banco.CreateDbContextAsync();
         var mes = Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow));
-        empresas = await db.Empresas.OrderBy(e => e.Nome)
+        // Carteiras de restaurantes clientes diretos não são empresas clientes: ficam na tela do restaurante.
+        empresas = await db.Empresas.Where(e => e.RestauranteProprioId == null).OrderBy(e => e.Nome)
             .Select(e => new EmpresaLinha(e.Id, e.Nome, e.Codigo, e.Ativa,
                 db.Colaboradores.Count(c => c.EmpresaId == e.Id && c.Ativo),
                 db.Convenios.Count(v => v.EmpresaId == e.Id && v.Ativo)))

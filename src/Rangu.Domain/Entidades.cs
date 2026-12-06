@@ -21,6 +21,13 @@ public class Empresa
 
     public bool Ativa { get; set; } = true;
 
+    /// <summary>
+    /// Carteira de clientes de um restaurante cliente direto (vende só pelo app, sem convênio com empresa).
+    /// Os clientes são os "colaboradores" desta empresa, as filiais são os locais de entrega e não há subsídio.
+    /// </summary>
+    public Guid? RestauranteProprioId { get; set; }
+    public bool ClienteDireto => RestauranteProprioId is not null;
+
     public List<Filial> Filiais { get; set; } = [];
 }
 

@@ -30,8 +30,15 @@
         else
         {
             <div class="resumo">
-                <div><span>Refeições</span><strong>@historico.Itens.Count(i => i.Status == "Registrado")</strong></div>
-                <div><span>A empresa pagou</span><strong>@Formato.Reais(historico.TotalSubsidio)</strong></div>
+                <div><span>@(p.ClienteDireto ? "Pedidos" : "Refeições")</span><strong>@historico.Itens.Count(i => i.Status == "Registrado")</strong></div>
+                @if (p.ClienteDireto)
+                {
+                    <div><span>Pago na entrega</span><strong>@Formato.Reais(historico.TotalNaEntrega)</strong></div>
+                }
+                else
+                {
+                    <div><span>A empresa pagou</span><strong>@Formato.Reais(historico.TotalSubsidio)</strong></div>
+                }
                 @if (historico.TotalDescontar > 0)
                 {
                     <div><span>Desconto em folha</span><strong>@Formato.Reais(historico.TotalDescontar)</strong></div>
@@ -47,7 +54,7 @@
                             @if (i.Pedido is { } oque) { <small>@oque</small> }
                             @if (i.ParaTerceiro is { } quem) { <small>Para @quem (convidado da empresa)</small> }
                         </div>
-                        <span>@Formato.Reais(i.ValorSubsidio)</span>
+                        <span>@Formato.Reais(p.ClienteDireto ? i.ValorNaEntrega : i.ValorSubsidio)</span>
                     </li>
                 }
             </ul>

@@ -82,7 +82,7 @@
             </section>
         }
 
-        @if (MeuProprio is null)
+        @if (MeuProprio is null && p.ValorSubsidio > 0)
         {
             <div class="banner-beneficio">
                 <div>
@@ -136,13 +136,13 @@
                                     @if (podePedir)
                                     {
                                         <button type="button" class="prato-botao" @onclick="() => Abrir(r, prato)" aria-label="Pedir @prato.Nome">
-                                            <ConteudoPrato Prato="prato" />
+                                            <ConteudoPrato Prato="prato" ComBeneficio="!p.ClienteDireto" />
                                             <span class="mais" aria-hidden="true">+</span>
                                         </button>
                                     }
                                     else
                                     {
-                                        <div class="prato-botao"><ConteudoPrato Prato="prato" /></div>
+                                        <div class="prato-botao"><ConteudoPrato Prato="prato" ComBeneficio="!p.ClienteDireto" /></div>
                                     }
                                 </li>
                             }
@@ -255,7 +255,7 @@ else
 
     // Mensagem já escrita para o WhatsApp do restaurante, com quem pediu e o quê.
     private static string MensagemPedido(MeuPedido m, PerfilColaborador p) =>
-        $"Olá! Sou {p.Nome} ({p.Empresa}, mat. {p.Matricula}). Pedi pelo RefeClub: {m.Prato}"
+        (p.ClienteDireto ? $"Olá! Sou {p.Nome} ({p.Matricula}, entrega em {m.Local}). Pedi pelo RefeClub: {m.Prato}" : $"Olá! Sou {p.Nome} ({p.Empresa}, mat. {p.Matricula}). Pedi pelo RefeClub: {m.Prato}")
         + (m.ParaTerceiro is null ? "" : $" para {m.ParaTerceiro}")
         + (m.EntregaAs is null ? "." : $", entrega às {m.EntregaAs}.")
         + (m.NaoRecebidoEm is not null || m.PodeAvisarNaoRecebido ? " O pedido ainda não chegou." : "");
@@ -353,6 +353,7 @@ else
     private static string LocalDeEntrega(PerfilColaborador p) => p.Empresa;
 
     private string Valor(PratoDoCardapio prato, PerfilColaborador p) =>
+        p.ClienteDireto ? (EhEspecial || prato.Preco is null ? "O restaurante combina o valor com você. Pague na entrega." : $"{Formato.Reais(prato.Preco.Value)}, pago na entrega.") :
         EhEspecial ? "Conta como uma refeição do benefício. Se passar do valor, o restaurante combina a diferença com você." :
         prato.Preco is not { } preco || preco <= p.ValorSubsidio
             ? "Coberto pelo benefício"

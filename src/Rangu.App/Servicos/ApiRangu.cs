@@ -20,6 +20,8 @@ public class ApiRangu(HttpClient http, Sessao sessao, NavigationManager nav)
 
     public Task<Resposta<RespostaEntrar>> AtivarAsync(PedidoAtivar p) => EnviarAsync<RespostaEntrar>(HttpMethod.Post, "api/colaborador/ativar", p);
 
+    public Task<Resposta<RespostaEntrar>> CadastrarAsync(PedidoCadastro p) => EnviarAsync<RespostaEntrar>(HttpMethod.Post, "api/colaborador/cadastro", p);
+
     public Task<Resposta<PerfilColaborador>> EuAsync() => EnviarAsync<PerfilColaborador>(HttpMethod.Get, "api/colaborador/eu");
 
     public Task<Resposta<Historico>> HistoricoAsync(int ano, int mes) =>

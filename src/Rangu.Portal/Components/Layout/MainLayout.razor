@@ -24,6 +24,11 @@
                             <NavLink href="restaurante/leitura">Hoje</NavLink>
                             <NavLink href="restaurante/pedidos">Pedidos</NavLink>
                             <NavLink href="restaurante/cardapio">Cardápio</NavLink>
+                            @if (context.User.ClienteDireto())
+                            {
+                                <NavLink href="restaurante/clientes">Clientes</NavLink>
+                                <NavLink href="restaurante/locais">Locais de entrega</NavLink>
+                            }
                             <NavLink href="restaurante/recebimentos">Recebimentos</NavLink>
                             <NavLink href="restaurante/ajustes">Ajustes</NavLink>
                             break;

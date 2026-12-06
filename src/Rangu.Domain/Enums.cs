@@ -7,6 +7,8 @@ public enum TipoLoginColaborador
     Matricula = 1,
     Cpf = 2,
     Usuario = 3,
+    /// <summary>Clientes de restaurante cliente direto: entram com o número do celular (guardado na matrícula, só dígitos).</summary>
+    Celular = 4,
 }
 
 /// <summary>Quanto a empresa cobra do colaborador pelo subsídio usado (vai para o arquivo da folha).</summary>

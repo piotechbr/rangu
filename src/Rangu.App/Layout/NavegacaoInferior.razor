@@ -1,3 +1,5 @@
+@inject Sessao Sessao
+
 <nav class="nav-inferior" aria-label="Navegação principal">
     <NavLink href="cardapio">
         <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 21V3c-2.5 1.5-4 4-4 8h4" /></svg>
@@ -7,13 +9,16 @@
         <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z" /><circle cx="12" cy="9" r="2.5" /></svg>
         Restaurantes
     </NavLink>
-    @* Destaque: é o que o colaborador mostra no restaurante *@
+    @* Destaque: é o que o colaborador mostra no restaurante. Cliente direto só pede pelo app: sem QR. *@
+    @if (Sessao.Perfil?.ClienteDireto != true)
+    {
     <NavLink href="qr" class="destaque">
         <span class="bolha" aria-hidden="true">
             <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2" /></svg>
         </span>
         QR code
     </NavLink>
+    }
     <NavLink href="historico">
         <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2" /><circle cx="12" cy="12" r="9" /></svg>
         Histórico

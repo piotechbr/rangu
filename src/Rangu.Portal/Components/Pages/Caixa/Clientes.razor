@@ -1,0 +1,195 @@
+@page "/restaurante/clientes"
+@attribute [Authorize(Policy = Politicas.Restaurante)]
+@inherits PaginaRestaurante
+@inject CarteiraService Carteiras
+@inject IConfiguration Config
+@inject IJSRuntime JS
+
+<PageTitle>Clientes – RefeClub</PageTitle>
+
+<h1>Clientes</h1>
+
+@if (!carregado)
+{
+    <p class="texto-apoio" role="status">Carregando…</p>
+}
+else if (codigo is null)
+{
+    <div class="alert alert-info" role="alert">
+        Este restaurante ainda não vende direto aos clientes pelo app. Fale com o RefeClub para ligar essa opção.
+    </div>
+}
+else
+{
+    <p class="texto-apoio">
+        Seus clientes pedem pelo app e pagam na entrega. Eles podem se cadastrar sozinhos pelo link abaixo, ou você cadastra
+        e envia o código de primeiro acesso. Cliente bloqueado não entra no app nem faz pedido.
+    </p>
+
+    @if (mensagem is not null)
+    {
+        <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+    }
+
+    <section class="cartao-link" aria-label="Link de cadastro">
+        <h2>Link para o cliente se cadastrar</h2>
+        <p><code class="link-cadastro">@LinkCadastro</code></p>
+        <div class="acoes-form">
+            <button type="button" class="btn btn-outline-secondary sem-spinner" @onclick="CopiarAsync">@(copiado ? "Link copiado" : "Copiar link")</button>
+            <a class="btn btn-success" href="@($"https://wa.me/?text={Uri.EscapeDataString(ConviteTexto)}")" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+        </div>
+    </section>
+
+    @if (novo is { } n)
+    {
+        <div class="alert alert-success" role="alert">
+            <strong>@n.Nome cadastrado.</strong> Código de primeiro acesso: <strong class="codigo-acesso">@n.Codigo</strong>.
+            O cliente abre <code>@LinkPrimeiroAcesso</code>, informa o celular e esse código e cria a senha.
+            <div class="mt-2">
+                <a class="btn btn-success" href="@WhatsApp.Link(n.Celular, MensagemCodigo(n.Nome, n.Codigo))" target="_blank" rel="noopener">Enviar o código pelo WhatsApp</a>
+            </div>
+        </div>
+    }
+
+    <h2>Novo cliente</h2>
+    <form class="formulario" @onsubmit="AdicionarAsync" @onsubmit:preventDefault>
+        <div class="campo">
+            <label class="form-label" for="nome">Nome *</label>
+            <input id="nome" class="form-control form-control-lg" @bind="nome" maxlength="200" />
+        </div>
+        <div class="campo">
+            <label class="form-label" for="celular">Celular *</label>
+            <input id="celular" class="form-control form-control-lg" @bind="celular" inputmode="tel" maxlength="20" placeholder="(11) 98765-4321" />
+        </div>
+        <div class="campo">
+            <label class="form-label" for="local">Local de entrega *</label>
+            <select id="local" class="form-select form-select-lg" @bind="localId">
+                @foreach (var l in locais.Where(l => l.Ativo))
+                {
+                    <option value="@l.Id">@l.Nome</option>
+                }
+            </select>
+        </div>
+        <div class="acoes-form">
+            <button type="submit" class="btn btn-primary btn-lg">Adicionar cliente</button>
+        </div>
+    </form>
+
+    <div class="titulo-pagina">
+        <h2>Clientes cadastrados (@clientes.Count(c => c.Ativo))</h2>
+        <input class="form-control busca" type="search" placeholder="Buscar nome ou celular" aria-label="Buscar cliente" @bind="busca" @bind:event="oninput" />
+    </div>
+    @if (clientes.Count == 0)
+    {
+        <p class="texto-apoio">Nenhum cliente ainda. Envie o link de cadastro ou cadastre o primeiro acima.</p>
+    }
+    else
+    {
+        <table class="table tabela">
+            <thead><tr><th>Cliente</th><th>Celular</th><th>Entrega em</th><th class="num">Pedidos</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var c in Filtrados)
+                {
+                    <tr class="@(c.Ativo ? "" : "inativo")">
+                        <td>
+                            <strong>@c.Nome</strong>
+                            @if (!c.Ativo) { <span class="etiqueta vermelha">bloqueado</span> }
+                            else if (c.AguardandoAcesso) { <span class="etiqueta cinza">ainda não entrou</span> }
+                        </td>
+                        <td><a href="@WhatsApp.Link(c.Celular)" target="_blank" rel="noopener">@c.Celular</a></td>
+                        <td>@(c.Local ?? "—")</td>
+                        <td class="num">@c.Pedidos</td>
+                        <td class="acoes-tabela">
+                            @if (c.Ativo && c.AguardandoAcesso && c.CodigoAtivacao is { } cod)
+                            {
+                                <a class="btn btn-outline-secondary" href="@WhatsApp.Link(c.Celular, MensagemCodigo(c.Nome, cod))" target="_blank" rel="noopener" title="Código @cod">Enviar código</a>
+                            }
+                            else if (c.Ativo)
+                            {
+                                <button class="btn btn-outline-secondary" @onclick="() => NovoCodigoAsync(c)">Nova senha</button>
+                            }
+                            <button class="btn btn-link" @onclick="() => BloquearAsync(c)">@(c.Ativo ? "Bloquear" : "Desbloquear")</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private record Novo(string Nome, string Celular, string Codigo);
+
+    private List<ClienteDoRestaurante> clientes = [];
+    private List<LocalDoRestaurante> locais = [];
+    private string? codigo, mensagem, restauranteNome;
+    private string nome = "", celular = "", busca = "";
+    private Guid localId;
+    private bool carregado, sucesso, copiado;
+    private Novo? novo;
+
+    private string EnderecoApp => (Config["Rangu:EnderecoApp"] ?? "https://rangu-app.onrender.com").TrimEnd('/');
+    private string LinkCadastro => $"{EnderecoApp}/cadastro?empresa={codigo}";
+    private string LinkPrimeiroAcesso => $"{EnderecoApp}/primeiro-acesso?empresa={codigo}";
+    private string ConviteTexto => $"Peça seu almoço do {restauranteNome} pelo app RefeClub e pague na entrega. Cadastre-se aqui: {LinkCadastro}";
+
+    private string MensagemCodigo(string pessoa, string cod) =>
+        $"Olá, {pessoa.Split(' ')[0]}! Seu acesso ao app de pedidos do {restauranteNome}: abra {LinkPrimeiroAcesso}, informe seu celular e o código {cod} e crie sua senha.";
+
+    private IEnumerable<ClienteDoRestaurante> Filtrados
+    {
+        get
+        {
+            var t = busca.Trim();
+            if (t == "") return clientes;
+            var digitos = new string(t.Where(char.IsAsciiDigit).ToArray());
+            return clientes.Where(c => c.Nome.Contains(t, StringComparison.OrdinalIgnoreCase)
+                || (digitos.Length > 0 && new string(c.Celular.Where(char.IsAsciiDigit).ToArray()).Contains(digitos)));
+        }
+    }
+
+    protected override async Task CarregarAsync()
+    {
+        var carteira = await Carteiras.CarteiraAsync(RestauranteId);
+        codigo = carteira is { Ativa: true } ? carteira.Codigo : null;
+        if (codigo is not null)
+        {
+            await using var db = await Banco.CreateDbContextAsync();
+            restauranteNome = (await db.Restaurantes.FindAsync(RestauranteId))?.Nome;
+            clientes = await Carteiras.ClientesAsync(RestauranteId);
+            locais = await Carteiras.LocaisAsync(RestauranteId);
+            if (!locais.Any(l => l.Ativo && l.Id == localId)) localId = locais.FirstOrDefault(l => l.Ativo)?.Id ?? Guid.Empty;
+        }
+        carregado = true;
+    }
+
+    private async Task AdicionarAsync()
+    {
+        var (erro, cod) = await Carteiras.NovoClienteAsync(RestauranteId, nome, celular, localId == Guid.Empty ? null : localId);
+        if (erro is not null) { (sucesso, mensagem, novo) = (false, erro, null); return; }
+        (novo, mensagem) = (new Novo(nome.Trim(), celular, cod!), null);
+        (nome, celular) = ("", "");
+        await CarregarAsync();
+    }
+
+    private async Task BloquearAsync(ClienteDoRestaurante c)
+    {
+        await Carteiras.AlternarBloqueioAsync(RestauranteId, c.Id);
+        (sucesso, mensagem, novo) = (true, c.Ativo ? $"{c.Nome} bloqueado: não consegue mais pedir." : $"{c.Nome} desbloqueado.", null);
+        await CarregarAsync();
+    }
+
+    private async Task NovoCodigoAsync(ClienteDoRestaurante c)
+    {
+        var cod = await Carteiras.NovoCodigoAsync(RestauranteId, c.Id);
+        if (cod is null) return;
+        (novo, mensagem) = (new Novo(c.Nome, c.Celular, cod), null);
+        await CarregarAsync();
+    }
+
+    private async Task CopiarAsync()
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", LinkCadastro); copiado = true; }
+        catch (JSException) { (sucesso, mensagem) = (false, "Não deu para copiar: selecione o link e copie."); }
+    }
+}

@@ -15,7 +15,7 @@
     }
     else
     {
-        <span class="prato-preco beneficio">Coberto pelo benefício</span>
+        @if (ComBeneficio) { <span class="prato-preco beneficio">Coberto pelo benefício</span> }
     }
 </span>
 @if (Prato.Miniatura is not null)
@@ -29,4 +29,6 @@ else
 
 @code {
     [Parameter, EditorRequired] public PratoDoCardapio Prato { get; set; } = default!;
+    /// <summary>Falso para cliente direto (sem subsídio): prato sem preço não mostra "Coberto pelo benefício".</summary>
+    [Parameter] public bool ComBeneficio { get; set; } = true;
 }

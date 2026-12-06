@@ -52,6 +52,9 @@ public class RanguDbContext(DbContextOptions<RanguDbContext> options)
             e.HasIndex(x => x.Cnpj).IsUnique();
             e.Property(x => x.Codigo).HasMaxLength(40);
             e.HasIndex(x => x.Codigo).IsUnique();
+            // Um restaurante tem no máximo uma carteira de clientes.
+            e.HasIndex(x => x.RestauranteProprioId).IsUnique().HasFilter("\"RestauranteProprioId\" IS NOT NULL");
+            e.HasOne<Restaurante>().WithMany().HasForeignKey(x => x.RestauranteProprioId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.ValorSubsidio).HasPrecision(10, 2);
             e.Property(x => x.ValorCobranca).HasPrecision(10, 2);
         });

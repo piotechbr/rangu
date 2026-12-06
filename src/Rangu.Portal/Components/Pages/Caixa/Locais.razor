@@ -1,0 +1,103 @@
+@page "/restaurante/locais"
+@attribute [Authorize(Policy = Politicas.Restaurante)]
+@inherits PaginaRestaurante
+@inject CarteiraService Carteiras
+
+<PageTitle>Locais de entrega – RefeClub</PageTitle>
+
+<h1>Locais de entrega</h1>
+
+@if (!carregado)
+{
+    <p class="texto-apoio" role="status">Carregando…</p>
+}
+else if (!direto)
+{
+    <div class="alert alert-info" role="alert">
+        Este restaurante ainda não vende direto aos clientes pelo app. Fale com o RefeClub para ligar essa opção.
+    </div>
+}
+else
+{
+    <p class="texto-apoio">
+        Onde você entrega os pedidos dos seus clientes: uma empresa, um prédio, um bairro. O cliente escolhe o local no cadastro
+        e o pedido chega para você com o local. Os pedidos de entrega seguem os horários de Ajustes.
+    </p>
+
+    @if (mensagem is not null)
+    {
+        <div class="alert @(sucesso ? "alert-success" : "alert-danger")" role="alert">@mensagem</div>
+    }
+
+    <table class="table tabela">
+        <thead><tr><th>Local</th><th>Endereço</th><th class="num">Clientes</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var l in locais)
+            {
+                <tr class="@(l.Ativo ? "" : "inativo")">
+                    <td><strong>@l.Nome</strong>@if (!l.Ativo) { <span class="etiqueta cinza">sem entrega</span> }</td>
+                    <td>@l.Endereco</td>
+                    <td class="num">@l.Clientes</td>
+                    <td class="acoes-tabela">
+                        <button class="btn btn-outline-secondary" @onclick="() => Editar(l)">Editar</button>
+                        <button class="btn btn-link" @onclick="() => AlternarAsync(l)">@(l.Ativo ? "Parar de entregar" : "Voltar a entregar")</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h2>@(editando is null ? "Novo local" : $"Editar {editando.Nome}")</h2>
+    <form class="formulario" @onsubmit="SalvarAsync" @onsubmit:preventDefault>
+        <div class="campo">
+            <label class="form-label" for="nome">Nome *</label>
+            <input id="nome" class="form-control form-control-lg" @bind="nome" maxlength="100" placeholder="Ex.: Empresa X, Edifício Central" />
+        </div>
+        <div class="campo largo">
+            <label class="form-label" for="endereco">Endereço</label>
+            <input id="endereco" class="form-control form-control-lg" @bind="endereco" maxlength="300" />
+        </div>
+        <div class="acoes-form">
+            <button type="submit" class="btn btn-primary btn-lg">@(editando is null ? "Adicionar local" : "Salvar")</button>
+            @if (editando is not null)
+            {
+                <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="Limpar">Cancelar edição</button>
+            }
+        </div>
+    </form>
+}
+
+@code {
+    private List<LocalDoRestaurante> locais = [];
+    private LocalDoRestaurante? editando;
+    private string nome = "";
+    private string? endereco, mensagem;
+    private bool carregado, direto, sucesso;
+
+    protected override async Task CarregarAsync()
+    {
+        direto = await Carteiras.CarteiraAsync(RestauranteId) is { Ativa: true };
+        if (direto) locais = await Carteiras.LocaisAsync(RestauranteId);
+        carregado = true;
+    }
+
+    private void Editar(LocalDoRestaurante l) => (editando, nome, endereco, mensagem) = (l, l.Nome, l.Endereco, null);
+
+    private void Limpar() => (editando, nome, endereco) = (null, "", null);
+
+    private async Task SalvarAsync()
+    {
+        var novo = editando is null;
+        if (await Carteiras.SalvarLocalAsync(RestauranteId, editando?.Id, nome, endereco) is { } erro) { (sucesso, mensagem) = (false, erro); return; }
+        (sucesso, mensagem) = (true, novo ? $"Local {nome.Trim()} adicionado." : "Local salvo.");
+        Limpar();
+        await CarregarAsync();
+    }
+
+    private async Task AlternarAsync(LocalDoRestaurante l)
+    {
+        var erro = await Carteiras.AlternarLocalAsync(RestauranteId, l.Id);
+        (sucesso, mensagem) = erro is null ? (true, l.Ativo ? $"Não entrega mais em {l.Nome}." : $"Voltou a entregar em {l.Nome}.") : (false, erro);
+        await CarregarAsync();
+    }
+}

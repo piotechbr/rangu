@@ -1,19 +1,20 @@
 @page "/entrar"
 @page "/primeiro-acesso"
+@page "/cadastro"
 @inject ApiRangu Api
 @inject Sessao Sessao
 @inject NavigationManager Nav
 
-<PageTitle>@(primeiroAcesso ? "Primeiro acesso" : "Entrar") – RefeClub</PageTitle>
+<PageTitle>@Titulo – RefeClub</PageTitle>
 
 <main class="tela tela-acesso">
     <div class="marca"><img src="logo.svg" alt="" class="logo" />RefeClub</div>
 
-    @if (primeiroAcesso)
+    @if (primeiroAcesso || cadastro)
     {
         <a class="voltar" href="entrar">‹ Voltar para entrar</a>
     }
-    <h1>@(primeiroAcesso ? "Primeiro acesso" : "Entrar")</h1>
+    <h1>@Titulo</h1>
 
     @if (erro is not null)
     {
@@ -33,17 +34,56 @@
     {
         <div class="empresa-escolhida">
             <span>@empresa.Nome</span>
-            <button type="button" class="btn btn-link" @onclick="TrocarEmpresa">Trocar empresa</button>
+            <button type="button" class="btn btn-link" @onclick="TrocarEmpresa">@(empresa.ClienteDireto ? "Trocar" : "Trocar empresa")</button>
         </div>
+
+        @if (cadastro && !empresa.ClienteDireto)
+        {
+            <p class="apoio">O cadastro é feito pelo RH da sua empresa. Peça a ele o código de primeiro acesso.</p>
+            <a class="btn btn-primary btn-lg w-100" href="primeiro-acesso">Tenho o código de primeiro acesso</a>
+        }
+        else if (cadastro)
+        {
+            <form @onsubmit="CadastrarAsync" @onsubmit:preventDefault>
+                <p class="apoio">Crie sua conta para pedir pelo app. Você paga na entrega, direto ao restaurante.</p>
+                <label class="form-label" for="nome">Seu nome</label>
+                <input id="nome" class="form-control form-control-lg" @bind="nome" autocomplete="name" maxlength="120" />
+
+                <label class="form-label mt-3" for="celular">Celular (com DDD)</label>
+                <input id="celular" class="form-control form-control-lg" @bind="login" inputmode="tel" autocomplete="tel" placeholder="(11) 98765-4321" />
+
+                @if (empresa.Locais is { Count: > 1 } locais)
+                {
+                    <label class="form-label mt-3" for="local">Onde você quer receber</label>
+                    <select id="local" class="form-select form-select-lg" @bind="localId">
+                        <option value="">Escolha…</option>
+                        @foreach (var l in locais)
+                        {
+                            <option value="@l.Id">@l.Nome</option>
+                        }
+                    </select>
+                }
+
+                <label class="form-label mt-3" for="nova">Crie uma senha (mínimo @Senhas.TamanhoMinimo caracteres)</label>
+                <input id="nova" type="password" class="form-control form-control-lg" @bind="senha" autocomplete="new-password" />
+
+                <label class="form-label mt-3" for="confirma">Repita a senha</label>
+                <input id="confirma" type="password" class="form-control form-control-lg" @bind="confirmacao" autocomplete="new-password" />
+
+                <button type="submit" class="btn btn-primary btn-lg w-100 mt-4" disabled="@ocupado">@(ocupado ? "Aguarde…" : "Criar minha conta")</button>
+            </form>
+        }
+        else
+        {
 
         <form @onsubmit="EnviarAsync" @onsubmit:preventDefault>
             <label class="form-label" for="login">@empresa.RotuloLogin</label>
             <input id="login" class="form-control form-control-lg" @bind="login" autocomplete="username" autocapitalize="none"
-                   inputmode="@(empresa.TipoLogin == "Usuario" ? "text" : "numeric")" />
+                   inputmode="@(empresa.TipoLogin switch { "Usuario" => "text", "Celular" => "tel", _ => "numeric" })" />
 
             @if (primeiroAcesso)
             {
-                <label class="form-label mt-3" for="ativacao">Código de ativação (entregue pelo RH)</label>
+                <label class="form-label mt-3" for="ativacao">Código de ativação (@(empresa.ClienteDireto ? "que o restaurante passou" : "entregue pelo RH"))</label>
                 <input id="ativacao" class="form-control form-control-lg codigo" @bind="ativacao" maxlength="8" autocapitalize="characters" autocomplete="one-time-code" />
 
                 <label class="form-label mt-3" for="nova">Crie uma senha (mínimo @Senhas.TamanhoMinimo caracteres)</label>
@@ -65,7 +105,12 @@
 
         @if (!primeiroAcesso)
         {
+            @if (empresa.ClienteDireto)
+            {
+                <a class="btn btn-outline-primary btn-lg w-100 mt-3" href="cadastro">Ainda não tenho conta: criar</a>
+            }
             <a class="btn btn-outline-secondary btn-lg w-100 mt-3" href="primeiro-acesso">Primeiro acesso</a>
+        }
         }
     }
 </main>
@@ -74,6 +119,10 @@
     [SupplyParameterFromQuery(Name = "empresa")] private string? EmpresaNoLink { get; set; }
 
     private bool primeiroAcesso => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("primeiro-acesso");
+    private bool cadastro => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("cadastro");
+    private string Titulo => cadastro ? "Criar conta" : primeiroAcesso ? "Primeiro acesso" : "Entrar";
+    private string nome = "";
+    private Guid? localId;
     private EmpresaPublica? empresa;
     private string codigoEmpresa = "", login = "", senha = "", confirmacao = "", ativacao = "";
     private string? erro;
@@ -106,6 +155,24 @@
         {
             empresa = e;
             await Sessao.LembrarEmpresaAsync(e.Codigo);
+        }
+        else erro = r.Erro;
+    }
+
+    private async Task CadastrarAsync()
+    {
+        erro = null;
+        var local = empresa!.Locais is { Count: 1 } um ? um[0].Id : localId;
+        if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(login)) { erro = "Preencha seu nome e celular."; return; }
+        if (local is null) { erro = "Escolha onde você quer receber."; return; }
+        if (senha != confirmacao) { erro = "As duas senhas não são iguais."; return; }
+        ocupado = true;
+        var r = await Api.CadastrarAsync(new PedidoCadastro(empresa.Codigo, nome, login, local.Value, senha));
+        ocupado = false;
+        if (r.Valor is { } ok)
+        {
+            await Sessao.EntrarAsync(ok);
+            Nav.NavigateTo("cardapio", replace: true);
         }
         else erro = r.Erro;
     }

@@ -14,7 +14,7 @@ public sealed record ResultadoPedido(MeuPedido? Pedido, string? Erro)
 public sealed record PedidoParaRestaurante(
     Guid Id, string Colaborador, string Matricula, string? Setor, string Empresa, string Local,
     string Prato, string? Observacao, decimal ValorAPagar, StatusPedido Status, DateTimeOffset CriadoEm, string? ParaTerceiro,
-    DateTimeOffset? NaoRecebidoEm = null);
+    DateTimeOffset? NaoRecebidoEm = null, DateTimeOffset? PagoEm = null);
 
 /// <summary>
 /// Pedidos de entrega. Um para si por colaborador por dia (e, se o restaurante aceitar, outros para terceiros), até o horário limite.
@@ -121,7 +121,8 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
             Itens = prato?.Itens ?? [],
             Preco = prato?.Preco,
             Observacao = observacao,
-            LocalEntrega = colaborador.Filial is { } f ? $"{empresa.Nome} – {f.Nome}" : empresa.Nome,
+            // Cliente direto: só o local (a "empresa" é a carteira do próprio restaurante).
+            LocalEntrega = colaborador.Filial is { } f ? empresa.ClienteDireto ? f.Nome : $"{empresa.Nome} – {f.Nome}" : empresa.Nome,
             ValorAPagar = prato?.Preco is { } p2 ? Math.Max(0, p2 - empresa.ValorSubsidio) : 0,
             Data = hoje,
             CriadoEm = agora,
@@ -204,6 +205,20 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         return null;
     }
 
+    /// <summary>Como os clientes do restaurante cliente direto aparecem na lista de pedidos (no lugar da empresa).</summary>
+    public const string NomeClientesDiretos = "Clientes diretos";
+
+    /// <summary>O restaurante marca (ou desmarca) que recebeu o valor a pagar na entrega.</summary>
+    public async Task<bool> MarcarPagoAsync(Guid restauranteId, Guid pedidoId, bool pago, CancellationToken ct = default)
+    {
+        await using var db = await banco.CreateDbContextAsync(ct);
+        var p = await db.Pedidos.FirstOrDefaultAsync(x => x.Id == pedidoId && x.RestauranteId == restauranteId && x.Status == StatusPedido.Confirmado, ct);
+        if (p is null) return false;
+        p.PagoEm = pago ? relogio.GetUtcNow() : null;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     /// <summary>Pedidos do restaurante na data, para a lista e a impressão.</summary>
     public async Task<List<PedidoParaRestaurante>> DoRestauranteAsync(Guid restauranteId, DateOnly data, CancellationToken ct = default)
     {
@@ -211,7 +226,8 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         return (await db.Pedidos.AsNoTracking()
                 .Where(p => p.RestauranteId == restauranteId && p.Data == data)
                 .Select(p => new PedidoParaRestaurante(p.Id, p.Colaborador!.Nome, p.Colaborador.Matricula, p.Colaborador.Setor,
-                    p.Empresa!.Nome, p.LocalEntrega, p.NomePrato, p.Observacao, p.ValorAPagar, p.Status, p.CriadoEm, p.ParaTerceiro, p.NaoRecebidoEm))
+                    p.Empresa!.RestauranteProprioId != null ? NomeClientesDiretos : p.Empresa.Nome, p.LocalEntrega, p.NomePrato, p.Observacao, p.ValorAPagar,
+                    p.Status, p.CriadoEm, p.ParaTerceiro, p.NaoRecebidoEm, p.PagoEm))
                 .ToListAsync(ct))
             .OrderBy(p => p.Local, StringComparer.Create(Regras.PtBr, true))
             .ThenBy(p => p.Colaborador, StringComparer.Create(Regras.PtBr, true))

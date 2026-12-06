@@ -81,6 +81,8 @@ public class FechamentoService(RanguDbContext db, TimeProvider relogio)
             .Where(c => c.Data >= competencia && c.Data < fim && c.Status == StatusConsumo.Valido)
             .Where(c => empresaId == null || c.EmpresaId == empresaId)
             .Where(c => restauranteId == null || c.RestauranteId == restauranteId)
+            // Clientes diretos do restaurante não têm acerto com empresa.
+            .Where(c => !db.Empresas.Any(e => e.Id == c.EmpresaId && e.RestauranteProprioId != null))
             .GroupBy(c => new { c.EmpresaId, c.RestauranteId })
             .Select(g => new { g.Key.EmpresaId, g.Key.RestauranteId, Quantidade = g.Count(), Total = g.Sum(c => c.ValorSubsidio) })
             .ToListAsync(ct);

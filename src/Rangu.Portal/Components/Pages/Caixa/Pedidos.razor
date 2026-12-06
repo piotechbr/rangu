@@ -107,12 +107,25 @@ else
                             }
                             else
                             {
-                                <td><strong>@p.Colaborador</strong><div class="texto-apoio">Mat. @p.Matricula</div></td>
+                                <td><strong>@p.Colaborador</strong><div class="texto-apoio">@(Direto(p) ? Celular.Formatar(p.Matricula) : $"Mat. {p.Matricula}")</div></td>
                             }
                             <td>@p.Setor</td>
                             <td>@p.Prato @if (p.NaoRecebidoEm is not null) { <span class="etiqueta vermelha">não recebeu</span> }</td>
                             <td class="obs">@p.Observacao</td>
-                            <td class="num">@(p.ValorAPagar > 0 ? p.ValorAPagar.ToString("C") : "")</td>
+                            <td class="num">
+                                @if (p.ValorAPagar > 0)
+                                {
+                                    @p.ValorAPagar.ToString("C")
+                                    @if (p.PagoEm is not null)
+                                    {
+                                        <div><span class="etiqueta verde">pago</span> <button class="btn btn-link btn-sm nao-imprimir" @onclick="() => MarcarPagoAsync(p, false)">desfazer</button></div>
+                                    }
+                                    else
+                                    {
+                                        <div class="nao-imprimir"><button class="btn btn-outline-success btn-sm" @onclick="() => MarcarPagoAsync(p, true)">Marcar pago</button></div>
+                                    }
+                                }
+                            </td>
                             <td class="so-impressao caixinha">☐</td>
                         </tr>
                     }
@@ -160,7 +173,7 @@ else
             // Empresas com convênio de entrega, mais alguma que tenha pedido no dia.
             var conveniadas = await db.Empresas
                 .Where(e => db.Convenios.Any(v => v.EmpresaId == e.Id && v.RestauranteId == RestauranteId && v.Delivery && v.Ativo))
-                .Select(e => e.Nome).ToListAsync();
+                .Select(e => e.RestauranteProprioId == null ? e.Nome : PedidoService.NomeClientesDiretos).ToListAsync();
             todos = await PedidosServico.DoRestauranteAsync(RestauranteId, dia);
             empresas = conveniadas.Concat(todos.Select(p => p.Empresa)).Distinct().OrderBy(n => n).ToList();
         }
@@ -172,6 +185,14 @@ else
             await CarregarAsync();
             StateHasChanged();
         }), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private static bool Direto(PedidoParaRestaurante p) => p.Empresa == PedidoService.NomeClientesDiretos;
+
+    private async Task MarcarPagoAsync(PedidoParaRestaurante p, bool pago)
+    {
+        await PedidosServico.MarcarPagoAsync(RestauranteId, p.Id, pago);
+        await CarregarAsync();
     }
 
     private async Task EscolherAsync(DateOnly d)

@@ -10,7 +10,14 @@
     }
     <div class="cartao-pessoa-texto">
         <div class="nome">@Formato.Saudacao(), @Formato.PrimeiroNome(Perfil.Nome)! <span aria-hidden="true">👋</span></div>
-        <div class="apoio">@Perfil.Empresa · Mat. @Perfil.Matricula@(Perfil.Setor is null ? "" : $" · {Perfil.Setor}")</div>
+        @if (Perfil.ClienteDireto)
+        {
+            <div class="apoio">@Perfil.Empresa@(Perfil.LocalEntrega is null ? "" : $" · entrega em {Perfil.LocalEntrega}")</div>
+        }
+        else
+        {
+            <div class="apoio">@Perfil.Empresa · Mat. @Perfil.Matricula@(Perfil.Setor is null ? "" : $" · {Perfil.Setor}")</div>
+        }
     </div>
 </header>
 

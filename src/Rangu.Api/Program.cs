@@ -67,10 +67,21 @@ app.MapGet("/api/saude", () => Results.Ok(new { status = "ok" }));
 
 var api = app.MapGroup("/api/colaborador");
 
-api.MapGet("/empresa/{codigo}", async (string codigo, AcessoColaboradorService s, CancellationToken ct) =>
-        await s.EmpresaPorCodigoAsync(codigo, ct) is { } e
-            ? Results.Ok(new EmpresaPublica(e.Codigo, e.Nome, e.TipoLogin.ToString(), AcessoColaboradorService.RotuloLogin(e.TipoLogin)))
-            : Results.NotFound(new Problema("Empresa não encontrada. Confira o código da empresa.")))
+api.MapGet("/empresa/{codigo}", async (string codigo, AcessoColaboradorService s, RanguDbContext db, CancellationToken ct) =>
+{
+    if (await s.EmpresaPorCodigoAsync(codigo, ct) is not { } e)
+        return Results.NotFound(new Problema("Empresa não encontrada. Confira o código da empresa."));
+    // Restaurante cliente direto: manda os locais de entrega para o autocadastro.
+    var locais = e.ClienteDireto
+        ? await db.Filiais.Where(f => f.EmpresaId == e.Id && f.Ativa).OrderBy(f => f.Nome).Select(f => new LocalEntrega(f.Id, f.Nome)).ToListAsync(ct)
+        : null;
+    return Results.Ok(new EmpresaPublica(e.Codigo, e.Nome, e.TipoLogin.ToString(), AcessoColaboradorService.RotuloLogin(e.TipoLogin), e.ClienteDireto, locais));
+})
+    .RequireRateLimiting("acesso");
+
+// Autocadastro do cliente pelo link do restaurante cliente direto.
+api.MapPost("/cadastro", async (PedidoCadastro p, AcessoColaboradorService s, CancellationToken ct) =>
+        await Responder(await s.CadastrarAsync(p, ct), s, ct))
     .RequireRateLimiting("acesso");
 
 api.MapPost("/entrar", async (PedidoEntrar p, AcessoColaboradorService s, CancellationToken ct) =>

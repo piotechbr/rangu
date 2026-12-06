@@ -9,9 +9,10 @@
         <h1>Minha conta</h1>
         <dl class="dados">
             <dt>Nome</dt><dd>@p.Nome</dd>
-            <dt>Matrícula</dt><dd>@p.Matricula</dd>
+            <dt>@(p.ClienteDireto ? "Celular" : "Matrícula")</dt><dd>@p.Matricula</dd>
             @if (p.Setor is not null) { <dt>Setor</dt><dd>@p.Setor</dd> }
-            <dt>Empresa</dt><dd>@p.Empresa</dd>
+            <dt>@(p.ClienteDireto ? "Restaurante" : "Empresa")</dt><dd>@p.Empresa</dd>
+            @if (p.LocalEntrega is not null) { <dt>@(p.ClienteDireto ? "Entrega em" : "Filial")</dt><dd>@p.LocalEntrega</dd> }
         </dl>
 
         <h2>Trocar senha</h2>

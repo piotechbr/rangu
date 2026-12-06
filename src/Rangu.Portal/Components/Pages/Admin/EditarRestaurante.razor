@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = Politicas.Admin)]
 @inherits PaginaAdmin
 @using Microsoft.EntityFrameworkCore
+@inject CarteiraService Carteiras
 
 <PageTitle>@(Id is null ? "Novo restaurante" : nome) – RefeClub</PageTitle>
 
@@ -47,6 +48,10 @@
     <div class="campo">
         <label class="form-check"><input type="checkbox" class="form-check-input" @bind="ativo" /> Restaurante ativo</label>
     </div>
+    <div class="campo largo">
+        <label class="form-check"><input type="checkbox" class="form-check-input" @bind="clienteDireto" /> <strong>Vende direto aos clientes pelo app</strong> (cliente direto)</label>
+        <small class="texto-apoio">O restaurante tem clientes próprios, que pedem só pelo app e pagam na entrega, sem convênio com empresa. Ele cadastra os clientes e os locais de entrega no portal, e os clientes também podem se cadastrar pelo link do restaurante. Pode continuar conveniado com empresas.</small>
+    </div>
     <div class="acoes-form">
         <button type="submit" class="btn btn-primary btn-lg">@(Id is null ? "Cadastrar restaurante" : "Salvar")</button>
     </div>
@@ -55,6 +60,11 @@
 @if (Id is { } restauranteId)
 {
     <section class="bloco">
+        @if (codigoCarteira is not null)
+        {
+            <h2>Clientes diretos</h2>
+            <p>Link de cadastro dos clientes: <code>@($"{EnderecoApp}/cadastro?empresa={codigoCarteira}")</code>@(clienteDireto ? "" : " (desligado)")</p>
+        }
         <h2>Empresas conveniadas</h2>
         @if (empresas.Count == 0)
         {
@@ -80,7 +90,10 @@
     private string nome = "", cnpj = "";
     private string? telefone, whatsApp, endereco, uf, mensagem;
     private string cidade = "";
-    private bool ativo = true, sucesso;
+    private bool ativo = true, sucesso, clienteDireto;
+    private string? codigoCarteira;
+    [Inject] private IConfiguration Config { get; set; } = default!;
+    private string EnderecoApp => (Config["Rangu:EnderecoApp"] ?? "https://rangu-app.onrender.com").TrimEnd('/');
     private List<(Guid, string, Convenio)> empresas = [];
 
     protected override async Task CarregarAsync()
@@ -91,7 +104,9 @@
         if (r is null) { Nav.NavigateTo("admin"); return; }
         (nome, cnpj, telefone, endereco, cidade, uf, ativo) = (r.Nome, Regras.FormatarCnpj(r.Cnpj), r.Telefone, r.Endereco, r.Cidade, r.Uf, r.Ativo);
         whatsApp = r.WhatsApp;
-        empresas = (await db.Convenios.Include(v => v.Empresa).Where(v => v.RestauranteId == id).ToListAsync())
+        var carteira = await db.Empresas.AsNoTracking().FirstOrDefaultAsync(e => e.RestauranteProprioId == id);
+        (clienteDireto, codigoCarteira) = (carteira is { Ativa: true }, carteira?.Codigo);
+        empresas = (await db.Convenios.Include(v => v.Empresa).Where(v => v.RestauranteId == id && v.Empresa!.RestauranteProprioId == null).ToListAsync())
             .OrderBy(v => v.Empresa!.Nome).Select(v => (v.EmpresaId, v.Empresa!.Nome, v)).ToList();
     }
 
@@ -114,7 +129,14 @@
         r.Uf = string.IsNullOrWhiteSpace(uf) ? null : uf.Trim().ToUpperInvariant();
         await db.SaveChangesAsync();
 
+        if (clienteDireto)
+        {
+            if (await Carteiras.AtivarAsync(r.Id) is { } erroCarteira) { Falhar(erroCarteira); return; }
+        }
+        else await Carteiras.DesativarAsync(r.Id);
+
         if (Id is null) { Nav.NavigateTo($"admin/restaurantes/{r.Id}"); return; }
+        await CarregarAsync();
         sucesso = true;
         mensagem = "Restaurante salvo.";
     }

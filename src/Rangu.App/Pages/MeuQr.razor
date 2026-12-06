@@ -5,7 +5,16 @@
 
 <PageTitle>Meu QR code – RefeClub</PageTitle>
 
-@if (Pronta && Sessao.Perfil is { } p)
+@if (Pronta && Sessao.Perfil is { ClienteDireto: true })
+{
+    <main class="tela">
+        <h1>QR code</h1>
+        <p class="apoio">Este restaurante atende só por pedido no app: não precisa de QR code.</p>
+        <a class="btn btn-primary btn-lg w-100" href="cardapio">Ver o cardápio de hoje</a>
+    </main>
+    <NavegacaoInferior />
+}
+else if (Pronta && Sessao.Perfil is { } p)
 {
     <main class="tela tela-qr">
         <CartaoPessoa Perfil="p" />

@@ -40,6 +40,8 @@ public class Pedido
     public DateTimeOffset? CanceladoEm { get; set; }
     /// <summary>Quando o colaborador avisou que a entrega não chegou. Vazio = não houve aviso.</summary>
     public DateTimeOffset? NaoRecebidoEm { get; set; }
+    /// <summary>Quando o restaurante marcou que recebeu o valor a pagar na entrega. Vazio = não marcado.</summary>
+    public DateTimeOffset? PagoEm { get; set; }
 
     /// <summary>Para quem é a marmita, quando o colaborador pede para outra pessoa. Vazio = para ele mesmo.</summary>
     public string? ParaTerceiro { get; set; }

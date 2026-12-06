@@ -2,7 +2,14 @@ namespace Rangu.Shared;
 
 // Contratos entre o app do colaborador (Rangu.App) e a API (Rangu.Api).
 
-public record EmpresaPublica(string Codigo, string Nome, string TipoLogin, string RotuloLogin);
+public record EmpresaPublica(string Codigo, string Nome, string TipoLogin, string RotuloLogin,
+    // Restaurante cliente direto: a pessoa pode criar a conta sozinha, escolhendo o local de entrega.
+    bool ClienteDireto = false, List<LocalEntrega>? Locais = null);
+
+public record LocalEntrega(Guid Id, string Nome);
+
+/// <summary>Autocadastro do cliente de um restaurante cliente direto.</summary>
+public record PedidoCadastro(string Empresa, string Nome, string Celular, Guid LocalId, string Senha);
 
 public record PedidoEntrar(string Empresa, string Login, string Senha);
 
@@ -22,14 +29,20 @@ public record PerfilColaborador(
     // Segredo do código de 1 minuto, em base64. Permite mostrar o QR sem internet.
     string Segredo,
     // Hora do servidor, para o app corrigir o relógio do celular se estiver adiantado/atrasado.
-    DateTimeOffset AgoraServidor);
+    DateTimeOffset AgoraServidor,
+    // Cliente de restaurante cliente direto: sem QR nem subsídio, só pedidos pelo app, pagos na entrega.
+    bool ClienteDireto = false,
+    // Onde recebe as entregas (filial ou local de entrega).
+    string? LocalEntrega = null);
 
 public record RespostaEntrar(string Token, PerfilColaborador Perfil);
 
 // ParaTerceiro: refeição pedida para outra pessoa (não desconta na folha).
-public record ItemHistorico(DateTimeOffset Quando, string Restaurante, decimal ValorSubsidio, decimal ValorDescontar, string Status, string? ParaTerceiro = null, string? Pedido = null);
+public record ItemHistorico(DateTimeOffset Quando, string Restaurante, decimal ValorSubsidio, decimal ValorDescontar, string Status, string? ParaTerceiro = null, string? Pedido = null,
+    // O que a pessoa pagou (ou paga) ao restaurante na entrega.
+    decimal ValorNaEntrega = 0);
 
-public record Historico(int Ano, int Mes, List<ItemHistorico> Itens, decimal TotalSubsidio, decimal TotalDescontar);
+public record Historico(int Ano, int Mes, List<ItemHistorico> Itens, decimal TotalSubsidio, decimal TotalDescontar, decimal TotalNaEntrega = 0);
 
 public record Problema(string Mensagem);
 
