@@ -462,3 +462,15 @@ html, body { overflow-x: clip; }
 .dados-conta dt { color: #6b7280; font-weight: 600; }
 .dados-conta dd { margin: 0; overflow-wrap: anywhere; }
 .duas-colunas > .cartao { margin-bottom: 0; }
+
+/* Pagamentos / recebimentos do convênio */
+.tabela-acertos .acoes-acerto { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-end; }
+.tabela-acertos .linha-extra > td { background: #fbf7f3; padding: 1rem; }
+.tabela-acertos .tabela-refeicoes { margin: 0; background: #fff; }
+.campos-pagamento { display: grid; grid-template-columns: 12rem 1fr; gap: .75rem; }
+@media screen and (max-width: 899px) {
+    .campos-pagamento { grid-template-columns: 1fr; }
+    .tabela-acertos .acoes-acerto { justify-content: stretch; }
+    .tabela-acertos .acoes-acerto .btn { flex: 1; }
+}
+.tabela-acertos .etiqueta { white-space: nowrap; }

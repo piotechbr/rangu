@@ -5,6 +5,13 @@ namespace Rangu.Infrastructure;
 
 public record LinhaFolha(string Matricula, string Nome, string? Cpf, string? Setor, int Refeicoes, decimal ValorDescontar);
 
+/// <summary>O que uma empresa paga a um restaurante no mês (convênio), com a situação do pagamento.</summary>
+public record LinhaAcerto(Guid EmpresaId, string Empresa, Guid RestauranteId, string Restaurante, int Refeicoes, decimal Total,
+    StatusFechamento Status, DateOnly? DataPagamento, string? Comprovante);
+
+/// <summary>Uma refeição do convênio no mês, para conferir o fechamento.</summary>
+public record RefeicaoAcerto(DateTimeOffset Quando, string Colaborador, string Matricula, string? ParaTerceiro, OrigemConsumo Origem, decimal Valor);
+
 public record RefeicaoTerceiro(DateOnly Data, string ParaQuem, string PedidoPor, string Matricula, string Restaurante, decimal Valor);
 
 /// <summary>Fechamento mensal: o que cada restaurante cobra de cada empresa, e o que a empresa desconta na folha.</summary>
@@ -62,26 +69,121 @@ public class FechamentoService(RanguDbContext db, TimeProvider relogio)
         return resultado;
     }
 
-    public async Task<bool> MudarStatusAsync(Guid fechamentoId, StatusFechamento novo, CancellationToken ct = default)
+    /// <summary>
+    /// O que cada empresa paga a cada restaurante na competência. Mês aberto: contado na hora (as refeições ainda podem ser
+    /// canceladas); mês fechado ou pago: os números do fechamento.
+    /// </summary>
+    public async Task<List<LinhaAcerto>> AcertosAsync(DateOnly competencia, Guid? empresaId = null, Guid? restauranteId = null, CancellationToken ct = default)
     {
-        var f = await db.Fechamentos.FindAsync([fechamentoId], ct);
-        if (f is null) return false;
+        competencia = Regras.Competencia(competencia);
+        var fim = competencia.AddMonths(1);
+        var vivos = await db.Consumos.AsNoTracking()
+            .Where(c => c.Data >= competencia && c.Data < fim && c.Status == StatusConsumo.Valido)
+            .Where(c => empresaId == null || c.EmpresaId == empresaId)
+            .Where(c => restauranteId == null || c.RestauranteId == restauranteId)
+            .GroupBy(c => new { c.EmpresaId, c.RestauranteId })
+            .Select(g => new { g.Key.EmpresaId, g.Key.RestauranteId, Quantidade = g.Count(), Total = g.Sum(c => c.ValorSubsidio) })
+            .ToListAsync(ct);
+        var fechamentos = await db.Fechamentos.AsNoTracking()
+            .Where(f => f.Competencia == competencia)
+            .Where(f => empresaId == null || f.EmpresaId == empresaId)
+            .Where(f => restauranteId == null || f.RestauranteId == restauranteId)
+            .ToListAsync(ct);
 
-        var permitido = (f.Status, novo) switch
-        {
-            (StatusFechamento.Aberto, StatusFechamento.EmRevisao) => true,
-            (StatusFechamento.EmRevisao, StatusFechamento.Aberto) => true,
-            (StatusFechamento.EmRevisao, StatusFechamento.Aprovado) => true,
-            (StatusFechamento.Aprovado, StatusFechamento.Pago) => true,
-            _ => false,
-        };
-        if (!permitido) return false;
+        var pares = vivos.Select(v => (v.EmpresaId, v.RestauranteId))
+            .Concat(fechamentos.Where(f => f.Status != StatusFechamento.Aberto).Select(f => (f.EmpresaId, f.RestauranteId)))
+            .Distinct().ToList();
+        var idsEmpresas = pares.Select(p => p.EmpresaId).Distinct().ToList();
+        var idsRestaurantes = pares.Select(p => p.RestauranteId).Distinct().ToList();
+        var empresas = await db.Empresas.AsNoTracking().Where(e => idsEmpresas.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.Nome, ct);
+        var restaurantes = await db.Restaurantes.AsNoTracking().Where(r => idsRestaurantes.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Nome, ct);
 
-        f.Status = novo;
-        if (novo == StatusFechamento.Aprovado) f.AprovadoEm = relogio.GetUtcNow();
-        if (novo == StatusFechamento.Pago) f.PagoEm = relogio.GetUtcNow();
+        return pares.Select(p =>
+            {
+                var f = fechamentos.FirstOrDefault(x => x.EmpresaId == p.EmpresaId && x.RestauranteId == p.RestauranteId);
+                var v = vivos.FirstOrDefault(x => x.EmpresaId == p.EmpresaId && x.RestauranteId == p.RestauranteId);
+                return f is { Status: not StatusFechamento.Aberto }
+                    ? new LinhaAcerto(p.EmpresaId, empresas[p.EmpresaId], p.RestauranteId, restaurantes[p.RestauranteId], f.Quantidade, f.Total, f.Status, f.DataPagamento, f.Comprovante)
+                    : new LinhaAcerto(p.EmpresaId, empresas[p.EmpresaId], p.RestauranteId, restaurantes[p.RestauranteId], v?.Quantidade ?? 0, v?.Total ?? 0, StatusFechamento.Aberto, null, null);
+            })
+            .OrderBy(l => l.Empresa, StringComparer.Create(Regras.PtBr, true))
+            .ThenBy(l => l.Restaurante, StringComparer.Create(Regras.PtBr, true))
+            .ToList();
+    }
+
+    /// <summary>As refeições de uma empresa num restaurante na competência, para conferir.</summary>
+    public async Task<List<RefeicaoAcerto>> RefeicoesAsync(Guid empresaId, Guid restauranteId, DateOnly competencia, CancellationToken ct = default)
+    {
+        competencia = Regras.Competencia(competencia);
+        var fim = competencia.AddMonths(1);
+        var fechado = await db.Fechamentos.AsNoTracking().FirstOrDefaultAsync(f => f.EmpresaId == empresaId && f.RestauranteId == restauranteId
+            && f.Competencia == competencia && f.Status != StatusFechamento.Aberto, ct);
+        return await db.Consumos.AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.RestauranteId == restauranteId)
+            .Where(c => fechado != null ? c.FechamentoId == fechado.Id : c.Data >= competencia && c.Data < fim && c.Status == StatusConsumo.Valido)
+            .OrderBy(c => c.RegistradoEm)
+            .Select(c => new RefeicaoAcerto(c.RegistradoEm, c.Colaborador!.Nome, c.Colaborador.Matricula, c.ParaTerceiro, c.Origem, c.ValorSubsidio))
+            .ToListAsync(ct);
+    }
+
+    /// <summary>A empresa fecha o mês com o restaurante: os números param de mudar e fica pronto para pagar. Devolve o erro, ou null.</summary>
+    public async Task<string?> FecharAsync(Guid empresaId, Guid restauranteId, DateOnly competencia, CancellationToken ct = default)
+    {
+        competencia = Regras.Competencia(competencia);
+        if (competencia >= Regras.Competencia(Regras.DataEmBrasilia(relogio.GetUtcNow())))
+            return "Só dá para fechar depois que o mês terminar.";
+        await GerarAsync(competencia, empresaId, ct);
+        var f = await db.Fechamentos.FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.RestauranteId == restauranteId && x.Competencia == competencia, ct);
+        if (f is null) return "Nenhuma refeição neste mês.";
+        if (f.Status != StatusFechamento.Aberto) return null; // já fechado
+        f.Status = StatusFechamento.Aprovado;
+        f.AprovadoEm = relogio.GetUtcNow();
         await db.SaveChangesAsync(ct);
-        return true;
+        return null;
+    }
+
+    /// <summary>Volta o mês para aberto (antes de pagar), para recalcular se alguma refeição mudou.</summary>
+    public Task<string?> ReabrirAsync(Guid empresaId, Guid restauranteId, DateOnly competencia, CancellationToken ct = default) =>
+        MudarAsync(empresaId, restauranteId, competencia, StatusFechamento.Aprovado, f =>
+        {
+            f.Status = StatusFechamento.Aberto;
+            f.AprovadoEm = null;
+        }, "Só dá para reabrir um mês fechado e ainda não pago.", ct);
+
+    /// <summary>A empresa informa que pagou o restaurante (o pagamento é feito fora do sistema).</summary>
+    public Task<string?> RegistrarPagamentoAsync(Guid empresaId, Guid restauranteId, DateOnly competencia, DateOnly dia, string? comprovante, CancellationToken ct = default)
+    {
+        comprovante = string.IsNullOrWhiteSpace(comprovante) ? null : comprovante.Trim();
+        if (comprovante?.Length > Fechamento.TamanhoComprovante)
+            return Task.FromResult<string?>($"O comprovante pode ter até {Fechamento.TamanhoComprovante} letras.");
+        if (dia > Regras.DataEmBrasilia(relogio.GetUtcNow()))
+            return Task.FromResult<string?>("A data do pagamento não pode ser no futuro.");
+        return MudarAsync(empresaId, restauranteId, competencia, StatusFechamento.Aprovado, f =>
+        {
+            f.Status = StatusFechamento.Pago;
+            f.PagoEm = relogio.GetUtcNow();
+            f.DataPagamento = dia;
+            f.Comprovante = comprovante;
+        }, "Feche o mês antes de registrar o pagamento.", ct);
+    }
+
+    /// <summary>Desfaz um pagamento registrado por engano: o mês volta para fechado, a pagar.</summary>
+    public Task<string?> DesfazerPagamentoAsync(Guid empresaId, Guid restauranteId, DateOnly competencia, CancellationToken ct = default) =>
+        MudarAsync(empresaId, restauranteId, competencia, StatusFechamento.Pago, f =>
+        {
+            f.Status = StatusFechamento.Aprovado;
+            (f.PagoEm, f.DataPagamento, f.Comprovante) = (null, null, null);
+        }, "Este mês não tem pagamento registrado.", ct);
+
+    private async Task<string?> MudarAsync(Guid empresaId, Guid restauranteId, DateOnly competencia, StatusFechamento esperado,
+        Action<Fechamento> mudar, string erro, CancellationToken ct)
+    {
+        competencia = Regras.Competencia(competencia);
+        var f = await db.Fechamentos.FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.RestauranteId == restauranteId && x.Competencia == competencia, ct);
+        if (f?.Status != esperado) return erro;
+        mudar(f);
+        await db.SaveChangesAsync(ct);
+        return null;
     }
 
     /// <summary>O que a empresa desconta de cada colaborador na competência (todos os restaurantes).</summary>

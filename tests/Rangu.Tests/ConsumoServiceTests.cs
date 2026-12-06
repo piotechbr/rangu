@@ -171,4 +171,49 @@ public class ConsumoServiceTests(PostgresFixture pg) : IClassFixture<PostgresFix
             Assert.Equal(15m, folha.ValorDescontar);
         }
     }
+
+    [Fact]
+    public async Task Empresa_fecha_o_mes_registra_o_pagamento_e_o_restaurante_ve()
+    {
+        var (empresa, restaurante, colaborador) = await CenarioAsync();
+        for (var dia = 0; dia < 2; dia++)
+        {
+            _relogio.Agora = DateTimeOffset.Parse("2026-11-03T15:00:00Z").AddDays(dia);
+            await using var db = pg.NovoContexto();
+            Assert.True((await new ConsumoService(db, _relogio).RegistrarPorQrAsync(restaurante.Id, Leitor, Qr(colaborador))).Sucesso);
+        }
+        var novembro = new DateOnly(2026, 11, 1);
+
+        // Ainda em novembro: conta na hora, mas não deixa fechar.
+        await using (var db = pg.NovoContexto())
+        {
+            var s = new FechamentoService(db, _relogio);
+            var aberto = Assert.Single(await s.AcertosAsync(novembro, empresaId: empresa.Id));
+            Assert.Equal((2, 50m, StatusFechamento.Aberto), (aberto.Refeicoes, aberto.Total, aberto.Status));
+            Assert.NotNull(await s.FecharAsync(empresa.Id, restaurante.Id, novembro));
+            Assert.NotNull(await s.RegistrarPagamentoAsync(empresa.Id, restaurante.Id, novembro, new DateOnly(2026, 11, 4), null)); // sem fechar
+        }
+
+        _relogio.Agora = DateTimeOffset.Parse("2026-12-05T15:00:00Z");
+        await using (var db = pg.NovoContexto())
+        {
+            var s = new FechamentoService(db, _relogio);
+            Assert.Null(await s.FecharAsync(empresa.Id, restaurante.Id, novembro));
+            Assert.Equal(StatusFechamento.Aprovado, Assert.Single(await s.AcertosAsync(novembro, restauranteId: restaurante.Id)).Status);
+            Assert.NotNull(await s.RegistrarPagamentoAsync(empresa.Id, restaurante.Id, novembro, new DateOnly(2026, 12, 9), null)); // futuro
+            Assert.Null(await s.RegistrarPagamentoAsync(empresa.Id, restaurante.Id, novembro, new DateOnly(2026, 12, 4), "Pix 123"));
+            Assert.Equal(2, (await s.RefeicoesAsync(empresa.Id, restaurante.Id, novembro)).Count);
+        }
+
+        await using (var db = pg.NovoContexto())
+        {
+            var s = new FechamentoService(db, _relogio);
+            var pago = Assert.Single(await s.AcertosAsync(novembro, restauranteId: restaurante.Id));
+            Assert.Equal((StatusFechamento.Pago, new DateOnly(2026, 12, 4), "Pix 123", 50m), (pago.Status, pago.DataPagamento, pago.Comprovante, pago.Total));
+            Assert.NotNull(await s.ReabrirAsync(empresa.Id, restaurante.Id, novembro)); // pago não reabre
+            Assert.Null(await s.DesfazerPagamentoAsync(empresa.Id, restaurante.Id, novembro));
+            Assert.Null(await s.ReabrirAsync(empresa.Id, restaurante.Id, novembro));
+            Assert.Equal(StatusFechamento.Aberto, Assert.Single(await s.AcertosAsync(novembro, empresaId: empresa.Id)).Status);
+        }
+    }
 }

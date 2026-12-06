@@ -1,0 +1,23 @@
+@page "/empresa/pagamentos"
+@attribute [Authorize(Policy = Politicas.Empresa)]
+@inherits PaginaEmpresa
+
+<PageTitle>Pagamentos aos restaurantes – RefeClub</PageTitle>
+
+<div class="titulo-pagina">
+    <h1>Pagamentos aos restaurantes</h1>
+    <SeletorMes Competencia="competencia" CompetenciaChanged="c => competencia = c" />
+</div>
+
+<p class="texto-apoio">
+    O que a empresa paga a cada restaurante conveniado pelas refeições do mês (o subsídio). Depois que o mês termina,
+    confira as refeições, <strong>feche o mês</strong> e, quando pagar o restaurante (Pix, boleto, transferência),
+    <strong>registre o pagamento</strong>. O restaurante acompanha tudo pelo portal dele.
+</p>
+
+<AcertosDoMes Competencia="competencia" EmpresaId="EmpresaId" />
+
+@code {
+    // Abre no mês passado: é o que normalmente se fecha e paga.
+    private DateOnly competencia = Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow)).AddMonths(-1);
+}

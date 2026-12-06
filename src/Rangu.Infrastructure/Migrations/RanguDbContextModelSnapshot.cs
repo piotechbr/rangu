@@ -435,6 +435,12 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<DateOnly>("Competencia")
                         .HasColumnType("date");
 
+                    b.Property<string>("Comprovante")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("DataPagamento")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid");
 

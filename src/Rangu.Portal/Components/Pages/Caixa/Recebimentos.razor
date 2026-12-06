@@ -1,0 +1,21 @@
+@page "/restaurante/recebimentos"
+@attribute [Authorize(Policy = Politicas.Restaurante)]
+@inherits PaginaRestaurante
+
+<PageTitle>Recebimentos – RefeClub</PageTitle>
+
+<div class="titulo-pagina">
+    <h1>Recebimentos das empresas</h1>
+    <SeletorMes Competencia="competencia" CompetenciaChanged="c => competencia = c" />
+</div>
+
+<p class="texto-apoio">
+    O que cada empresa conveniada paga ao restaurante pelas refeições do mês (o subsídio). A diferença acima do subsídio
+    e os extras o cliente paga direto no caixa. Quando o mês termina, a empresa confere, fecha e registra aqui o pagamento.
+</p>
+
+<AcertosDoMes Competencia="competencia" RestauranteId="RestauranteId" />
+
+@code {
+    private DateOnly competencia = Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow));
+}

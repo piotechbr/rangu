@@ -1,0 +1,202 @@
+@* O que as empresas pagam aos restaurantes conveniados no mês. Visto pela empresa (fecha e registra o pagamento) ou pelo restaurante (só acompanha). *@
+@inject IServiceScopeFactory Escopos
+@inject IJSRuntime JS
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@erro</div>
+}
+
+@if (linhas is null)
+{
+    <p class="carregando" role="status">Carregando…</p>
+}
+else if (linhas.Count == 0)
+{
+    <p class="vazio">Nenhuma refeição pelo convênio neste mês.</p>
+}
+else
+{
+    <table class="table tabela tabela-acertos">
+        <thead>
+            <tr><th>@(DaEmpresa ? "Restaurante" : "Empresa")</th><th class="num">Refeições</th><th class="num">Valor</th><th>Situação</th><th class="nao-imprimir"><span class="visually-hidden">Ações</span></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var l in linhas)
+            {
+                var chave = (l.EmpresaId, l.RestauranteId);
+                <tr>
+                    <td><strong>@(DaEmpresa ? l.Restaurante : l.Empresa)</strong></td>
+                    <td class="num">@l.Refeicoes</td>
+                    <td class="num"><strong>@l.Total.ToString("C")</strong></td>
+                    <td>
+                        @switch (l.Status)
+                        {
+                            case StatusFechamento.Pago:
+                                <span class="etiqueta verde">Pago em @l.DataPagamento?.ToString("dd/MM/yyyy")</span>
+                                @if (l.Comprovante is not null) { <div class="texto-apoio">@l.Comprovante</div> }
+                                break;
+                            case StatusFechamento.Aprovado or StatusFechamento.EmRevisao:
+                                <span class="etiqueta amarela">@(DaEmpresa ? "Fechado · a pagar" : "Fechado · a receber")</span>
+                                break;
+                            default:
+                                @if (MesTerminou)
+                                {
+                                    <span class="etiqueta amarela">@(DaEmpresa ? "A fechar" : "Aguardando a empresa fechar")</span>
+                                }
+                                else
+                                {
+                                    <span class="etiqueta cinza">Mês em andamento</span>
+                                }
+                                break;
+                        }
+                    </td>
+                    <td class="acoes-acerto nao-imprimir">
+                        <button class="btn btn-outline-secondary" @onclick="() => AlternarAsync(l)" aria-expanded="@(aberta == chave)">
+                            @(aberta == chave ? "Ocultar refeições" : "Ver refeições")
+                        </button>
+                        @if (DaEmpresa)
+                        {
+                            @if (l.Status == StatusFechamento.Aberto && MesTerminou)
+                            {
+                                <button class="btn btn-primary" @onclick="() => ExecutarAsync(s => s.FecharAsync(l.EmpresaId, l.RestauranteId, Competencia))">Fechar mês</button>
+                            }
+                            else if (l.Status == StatusFechamento.Aprovado)
+                            {
+                                <button class="btn btn-primary" @onclick="() => AbrirPagamento(chave)">Registrar pagamento</button>
+                                <button class="btn btn-link" @onclick="() => ExecutarAsync(s => s.ReabrirAsync(l.EmpresaId, l.RestauranteId, Competencia))">Reabrir</button>
+                            }
+                            else if (l.Status == StatusFechamento.Pago)
+                            {
+                                <button class="btn btn-link" @onclick="() => ExecutarAsync(s => s.DesfazerPagamentoAsync(l.EmpresaId, l.RestauranteId, Competencia))">Desfazer pagamento</button>
+                            }
+                        }
+                    </td>
+                </tr>
+                @if (pagando == chave)
+                {
+                    <tr class="linha-extra">
+                        <td colspan="5">
+                            <form class="form-pagamento" @onsubmit="() => PagarAsync(l)" @onsubmit:preventDefault>
+                                <p class="mb-2">Pague <strong>@l.Restaurante</strong> fora do sistema (Pix, boleto, transferência) e registre aqui: <strong>@l.Total.ToString("C")</strong>.</p>
+                                <div class="campos-pagamento">
+                                    <div>
+                                        <label class="form-label" for="dia-pagamento">Pago no dia</label>
+                                        <input id="dia-pagamento" type="date" class="form-control form-control-lg" @bind="diaPagamento" />
+                                    </div>
+                                    <div class="largo">
+                                        <label class="form-label" for="comprovante">Comprovante <small class="texto-apoio">(opcional: id do Pix, nº do boleto…)</small></label>
+                                        <input id="comprovante" class="form-control form-control-lg" @bind="comprovante" maxlength="@Fechamento.TamanhoComprovante" />
+                                    </div>
+                                </div>
+                                <div class="botoes-lado mt-2">
+                                    <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="() => pagando = null">Cancelar</button>
+                                    <button type="submit" class="btn btn-primary btn-lg">Confirmar pagamento</button>
+                                </div>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                @if (aberta == chave)
+                {
+                    <tr class="linha-extra">
+                        <td colspan="5">
+                            @if (refeicoes is null)
+                            {
+                                <p class="carregando" role="status">Carregando…</p>
+                            }
+                            else
+                            {
+                                <table class="table tabela tabela-refeicoes">
+                                    <thead><tr><th>Dia</th><th>Colaborador</th><th>Como</th><th class="num">Valor</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var r in refeicoes)
+                                        {
+                                            <tr>
+                                                <td>@Regras.HoraEmBrasilia(r.Quando).ToString("HH:mm") · @Regras.DataEmBrasilia(r.Quando).ToString("ddd dd/MM", Regras.PtBr)</td>
+                                                <td>
+                                                    @if (r.ParaTerceiro is { } quem)
+                                                    {
+                                                        <strong>@quem</strong> <span class="etiqueta amarela">convidado</span><div class="texto-apoio">Pedido por @r.Colaborador (mat. @r.Matricula)</div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <strong>@r.Colaborador</strong><div class="texto-apoio">Mat. @r.Matricula</div>
+                                                    }
+                                                </td>
+                                                <td>@(r.Origem == OrigemConsumo.Pedido ? "Entrega" : "No local")</td>
+                                                <td class="num">@r.Valor.ToString("C")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+        <tfoot>
+            <tr><th>Total</th><th class="num">@linhas.Sum(l => l.Refeicoes)</th><th class="num">@linhas.Sum(l => l.Total).ToString("C")</th><th colspan="2"></th></tr>
+        </tfoot>
+    </table>
+}
+
+@code {
+    [Parameter, EditorRequired] public DateOnly Competencia { get; set; }
+    /// <summary>Visto pela empresa: mostra os restaurantes e deixa fechar e pagar.</summary>
+    [Parameter] public Guid? EmpresaId { get; set; }
+    /// <summary>Visto pelo restaurante: mostra as empresas, só para acompanhar.</summary>
+    [Parameter] public Guid? RestauranteId { get; set; }
+
+    private List<LinhaAcerto>? linhas;
+    private List<RefeicaoAcerto>? refeicoes;
+    private (Guid, Guid)? aberta, pagando;
+    private DateOnly? diaPagamento;
+    private string? comprovante, erro;
+    private DateOnly carregada;
+
+    private bool DaEmpresa => EmpresaId is not null;
+    private bool MesTerminou => Competencia < Regras.Competencia(Regras.DataEmBrasilia(DateTimeOffset.UtcNow));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (carregada == Competencia && linhas is not null) return;
+        carregada = Competencia;
+        (aberta, pagando, refeicoes, erro) = (null, null, null, null);
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        await using var escopo = Escopos.CreateAsyncScope();
+        linhas = await escopo.ServiceProvider.GetRequiredService<FechamentoService>().AcertosAsync(Competencia, EmpresaId, RestauranteId);
+    }
+
+    private async Task AlternarAsync(LinhaAcerto l)
+    {
+        var chave = (l.EmpresaId, l.RestauranteId);
+        if (aberta == chave) { aberta = null; return; }
+        (aberta, refeicoes) = (chave, null);
+        await using var escopo = Escopos.CreateAsyncScope();
+        refeicoes = await escopo.ServiceProvider.GetRequiredService<FechamentoService>().RefeicoesAsync(l.EmpresaId, l.RestauranteId, Competencia);
+    }
+
+    private void AbrirPagamento((Guid, Guid) chave)
+    {
+        (pagando, diaPagamento, comprovante, erro) = (chave, Regras.DataEmBrasilia(DateTimeOffset.UtcNow), null, null);
+    }
+
+    private Task PagarAsync(LinhaAcerto l) =>
+        diaPagamento is not { } dia
+            ? Task.FromResult(erro = "Informe o dia do pagamento.")
+            : ExecutarAsync(s => s.RegistrarPagamentoAsync(l.EmpresaId, l.RestauranteId, Competencia, dia, comprovante));
+
+    private async Task ExecutarAsync(Func<FechamentoService, Task<string?>> acao)
+    {
+        await using var escopo = Escopos.CreateAsyncScope();
+        erro = await acao(escopo.ServiceProvider.GetRequiredService<FechamentoService>());
+        if (erro is null) (pagando, aberta, refeicoes) = (null, null, null);
+        await CarregarAsync();
+    }
+}

@@ -192,6 +192,11 @@ public class Fechamento
     public DateTimeOffset GeradoEm { get; set; }
     public DateTimeOffset? AprovadoEm { get; set; }
     public DateTimeOffset? PagoEm { get; set; }
+    /// <summary>Dia em que a empresa pagou o restaurante (informado por ela).</summary>
+    public DateOnly? DataPagamento { get; set; }
+    /// <summary>Referência do pagamento: id do Pix, número do boleto, observação.</summary>
+    public string? Comprovante { get; set; }
+    public const int TamanhoComprovante = 200;
 
     public List<Consumo> Consumos { get; set; } = [];
 }
