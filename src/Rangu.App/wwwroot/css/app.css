@@ -259,3 +259,17 @@ code {
     box-shadow: 0 6px 24px rgba(0,0,0,.08), 0 0 0 100vmax rgba(250, 247, 242, .75);
     animation: rangu-aparecer .2s ease-out .2s both;
 }
+
+/* Cabeçalho da pessoa mais compacto. */
+.cartao-pessoa { gap: .75rem; margin-bottom: .85rem; font-size: .9rem; line-height: 1.35; }
+.cartao-pessoa .nome { font-size: 1.1rem; }
+.cartao-pessoa .foto { width: 48px; height: 48px; }
+.cartao-pessoa .iniciais { font-size: 1.15rem; }
+
+/* Ícone de loja antes do nome do restaurante no cardápio do dia. */
+.restaurante h2 { display: flex; align-items: center; gap: .5rem; font-weight: 700; }
+.icone-restaurante {
+    flex: none; width: 2rem; height: 2rem; border-radius: .6rem; background: #fff1e6; color: var(--rangu-primaria);
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.icone-restaurante svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

@@ -80,7 +80,7 @@
                 }
                 <section class="restaurante" id="r-@r.Id" aria-label="@r.Nome">
                     <div class="restaurante-topo">
-                        <h2>@r.Nome</h2>
+                        <h2><span class="icone-restaurante" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10v10h16V10" /><path d="M3 10l1.5-6h15L21 10" /><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" /><path d="M10 20v-5h4v5" /></svg></span>@r.Nome</h2>
                     </div>
                     <p class="entrega-info">@InfoEntrega(r)</p>
                     @if (r.CardapioHoje.Count == 0)
