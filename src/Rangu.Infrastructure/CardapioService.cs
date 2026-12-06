@@ -93,7 +93,8 @@ public sealed class CardapioService(IDbContextFactory<RanguDbContext> banco)
                 lotado,
                 recebePedidos && r.AceitaTerceiros,
                 recebePedidos && r.AceitaPedidoEspecial,
-                pratos));
+                pratos,
+                WhatsApp.Numero(r.WhatsApp, r.Telefone)));
         }
         return lista;
     }

@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Rangu.Domain;
+using Rangu.Shared;
 
 namespace Rangu.Infrastructure;
 
 /// <summary>Dados do restaurante preenchidos pelo RH (ou pelo próprio restaurante).</summary>
-public sealed record DadosRestaurante(string Nome, string Cnpj, string? Endereco, string Cidade, string? Uf, string? Telefone);
+public sealed record DadosRestaurante(string Nome, string Cnpj, string? Endereco, string Cidade, string? Uf, string? Telefone, string? WhatsApp = null);
 
 /// <summary>Regras do convênio: onde vale e o que inclui.</summary>
 public sealed record DadosConvenio(bool Presencial, bool Delivery, List<Guid> Filiais, DateOnly Inicio);
@@ -101,6 +102,7 @@ public sealed class ConvenioService(IDbContextFactory<RanguDbContext> banco)
         string.IsNullOrWhiteSpace(d.Nome) ? "Informe o nome do restaurante."
         : string.IsNullOrWhiteSpace(d.Cidade) ? "Informe a cidade do restaurante."
         : d.Uf is { Length: > 0 } uf && uf.Trim().Length != 2 ? "Use a sigla do estado (ex.: SP)."
+        : !string.IsNullOrWhiteSpace(d.WhatsApp) && !WhatsApp.Valido(d.WhatsApp) ? "WhatsApp inválido: use DDD + número, ex.: (11) 98765-4321."
         : null;
 
     private static string? ValidarConvenio(DadosConvenio c) =>
@@ -116,6 +118,7 @@ public sealed class ConvenioService(IDbContextFactory<RanguDbContext> banco)
         r.Cidade = d.Cidade.Trim();
         r.Uf = string.IsNullOrWhiteSpace(d.Uf) ? null : d.Uf.Trim().ToUpperInvariant();
         r.Telefone = string.IsNullOrWhiteSpace(d.Telefone) ? null : d.Telefone.Trim();
+        r.WhatsApp = string.IsNullOrWhiteSpace(d.WhatsApp) ? null : d.WhatsApp.Trim();
     }
 
     private static void AplicarConvenio(Convenio c, DadosConvenio d)

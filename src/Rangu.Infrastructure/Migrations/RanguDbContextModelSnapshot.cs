@@ -565,6 +565,9 @@ namespace Rangu.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTimeOffset?>("NaoRecebidoEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("NomePrato")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -737,6 +740,9 @@ namespace Rangu.Infrastructure.Migrations
                     b.Property<string>("Uf")
                         .HasMaxLength(2)
                         .HasColumnType("character varying(2)");
+
+                    b.Property<string>("WhatsApp")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 

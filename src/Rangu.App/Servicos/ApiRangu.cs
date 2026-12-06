@@ -34,6 +34,8 @@ public class ApiRangu(HttpClient http, Sessao sessao, NavigationManager nav)
 
     public Task<Resposta<object>> CancelarPedidoAsync(Guid id) => EnviarAsync<object>(HttpMethod.Post, $"api/colaborador/pedidos/{id}/cancelar");
 
+    public Task<Resposta<object>> AvisarNaoRecebidoAsync(Guid id) => EnviarAsync<object>(HttpMethod.Post, $"api/colaborador/pedidos/{id}/nao-recebi");
+
     public Task<Resposta<object>> TrocarSenhaAsync(PedidoTrocarSenha p) => EnviarAsync<object>(HttpMethod.Post, "api/colaborador/senha", p);
 
     private async Task<Resposta<T>> EnviarAsync<T>(HttpMethod metodo, string url, object? corpo = null)

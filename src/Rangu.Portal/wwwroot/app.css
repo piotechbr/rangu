@@ -219,6 +219,7 @@ a, .btn-link { color: var(--rangu-primaria-escura); }
 .etiqueta.amarela { background: #fef3c7; color: #92400e; }
 .etiqueta.cinza { background: #e5e7eb; color: #374151; }
 .etiqueta.vermelha { background: #fee2e2; color: #991b1b; }
+td > .etiqueta { margin-left: .35rem; }
 
 .formulario { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem 1.25rem; background: #fff; padding: 1.25rem; border-radius: 1rem; margin-bottom: 1.5rem; }
 .formulario .largo { grid-column: 1 / -1; }

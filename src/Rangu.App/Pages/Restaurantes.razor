@@ -79,6 +79,13 @@
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 2 2v8" /><path d="M5 3v6M9 3v6" /><path d="M17 21V3c-2 1-3 4-3 8h3" /></svg>
                             <span>Cardápio <small>@Quantidade(pratos.Count)</small></span>
                         </a>
+                        @if (r.WhatsApp is { } zap)
+                        {
+                            <a class="acao-loja whatsapp" href="@WhatsApp.Link(zap, $"Olá! Sou {p.Nome}, da {p.Empresa}, e uso o RefeClub.")" target="_blank" rel="noopener">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.6 2.1 1.1 1 2 1.3 2.3 1.4.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg>
+                                <span>WhatsApp</span>
+                            </a>
+                        }
                         @if (!string.IsNullOrWhiteSpace(r.Endereco))
                         {
                             <a class="acao-loja" href="@ComoChegar(r)" target="_blank" rel="noopener">

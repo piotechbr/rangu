@@ -54,6 +54,19 @@
     · impresso às @Regras.HoraEmBrasilia(Relogio.GetUtcNow()).ToString("HH:mm")
 </div>
 
+@if (NaoRecebidos.Count > 0)
+{
+    <section class="alert alert-danger nao-imprimir" role="alert">
+        <strong>@(NaoRecebidos.Count == 1 ? "1 pedido não chegou" : $"{NaoRecebidos.Count} pedidos não chegaram"), segundo o colaborador:</strong>
+        <ul class="mb-0 mt-1">
+            @foreach (var p in NaoRecebidos)
+            {
+                <li>@(p.ParaTerceiro ?? p.Colaborador) · @p.Prato · @p.Local <span class="texto-apoio">(avisou às @Regras.HoraEmBrasilia(p.NaoRecebidoEm!.Value).ToString("HH:mm"))</span></li>
+            }
+        </ul>
+    </section>
+}
+
 @if (confirmados.Count == 0)
 {
     <p class="vazio">Nenhum pedido @(empresa == "" ? "" : $"de {empresa} ")@(dia == Hoje ? "hoje" : "neste dia") até agora.</p>
@@ -97,7 +110,7 @@ else
                                 <td><strong>@p.Colaborador</strong><div class="texto-apoio">Mat. @p.Matricula</div></td>
                             }
                             <td>@p.Setor</td>
-                            <td>@p.Prato</td>
+                            <td>@p.Prato @if (p.NaoRecebidoEm is not null) { <span class="etiqueta vermelha">não recebeu</span> }</td>
                             <td class="obs">@p.Observacao</td>
                             <td class="num">@(p.ValorAPagar > 0 ? p.ValorAPagar.ToString("C") : "")</td>
                             <td class="so-impressao caixinha">☐</td>
@@ -130,6 +143,7 @@ else
     private string empresa = ""; // vazio = todas
     private IEnumerable<PedidoParaRestaurante> DaEmpresa => empresa == "" ? todos : todos.Where(p => p.Empresa == empresa);
     private List<PedidoParaRestaurante> confirmados => DaEmpresa.Where(p => p.Status == StatusPedido.Confirmado).ToList();
+    private List<PedidoParaRestaurante> NaoRecebidos => confirmados.Where(p => p.NaoRecebidoEm is not null).OrderBy(p => p.NaoRecebidoEm).ToList();
     private List<PedidoParaRestaurante> cancelados => DaEmpresa.Where(p => p.Status == StatusPedido.Cancelado).ToList();
     private TimeOnly? pedidosAte, cancelarAte, entregaAs;
     private int? limiteDia;

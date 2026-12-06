@@ -64,7 +64,9 @@ public record RestauranteConveniado(
     bool AceitaTerceiros,
     // Se aceita "Pedido especial" (o colaborador descreve o que quer).
     bool AceitaPedidoEspecial,
-    List<PratoDoCardapio> CardapioHoje);
+    List<PratoDoCardapio> CardapioHoje,
+    // Número do WhatsApp do restaurante (cadastrado, ou o telefone se for celular). Vazio = sem WhatsApp.
+    string? WhatsApp = null);
 
 /// <summary>Prato no cardápio do dia. Fotos são endereços relativos ao app (imagens/{id}).</summary>
 public record PratoDoCardapio(
@@ -99,4 +101,10 @@ public record MeuPedido(
     bool PodeCancelar,
     // Para quem é, quando o pedido é para outra pessoa. Vazio = para o próprio colaborador.
     string? ParaTerceiro,
-    DateTimeOffset CriadoEm);
+    DateTimeOffset CriadoEm,
+    // WhatsApp do restaurante, para falar sobre o pedido.
+    string? WhatsApp = null,
+    // Já passou o horário de entrega: dá para avisar que não chegou.
+    bool PodeAvisarNaoRecebido = false,
+    // Quando o colaborador avisou que não recebeu.
+    DateTimeOffset? NaoRecebidoEm = null);

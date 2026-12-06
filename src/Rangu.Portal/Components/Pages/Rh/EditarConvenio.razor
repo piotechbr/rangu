@@ -65,6 +65,11 @@ else if (carregado)
             <label class="form-label" for="telefone">Telefone</label>
             <input id="telefone" class="form-control form-control-lg" @bind="telefone" inputmode="tel" maxlength="30" disabled="@SoLeitura" />
         </div>
+        <div class="campo">
+            <label class="form-label" for="whatsapp">WhatsApp <small class="texto-apoio">(opcional)</small></label>
+            <input id="whatsapp" class="form-control form-control-lg" @bind="whatsApp" inputmode="tel" maxlength="30" placeholder="(11) 98765-4321" disabled="@SoLeitura" />
+            <small class="texto-apoio">Aparece no app para o colaborador mandar mensagem. Vazio: usa o telefone, se for celular.</small>
+        </div>
 
         <h2 class="largo">Convênio com a sua empresa</h2>
         <fieldset class="campo largo grupo">
@@ -145,7 +150,7 @@ else if (carregado)
     private Etapa etapa = Etapa.Cnpj;
     private bool carregado, jaExistia, presencial = true, delivery, todas = true, ativo = true, sucesso, salvando, podeGerenciarAcessos;
     private string cnpj = "", nome = "", cidade = "";
-    private string? endereco, uf, telefone, mensagem;
+    private string? endereco, uf, telefone, whatsApp, mensagem;
     private DateOnly inicio;
     private Guid restauranteId;
     private List<Filial> filiais = [];
@@ -168,7 +173,7 @@ else if (carregado)
         if (c is null) { Nav.NavigateTo("empresa/restaurantes"); return; }
         var r = c.Restaurante!;
         restauranteId = r.Id;
-        (cnpj, nome, endereco, cidade, uf, telefone) = (r.Cnpj, r.Nome, r.Endereco, r.Cidade, r.Uf, r.Telefone);
+        (cnpj, nome, endereco, cidade, uf, telefone, whatsApp) = (r.Cnpj, r.Nome, r.Endereco, r.Cidade, r.Uf, r.Telefone, r.WhatsApp);
         (presencial, delivery, inicio, ativo) = (c.Presencial, c.Delivery, c.Inicio, c.Ativo);
         escolhidas = c.Filiais.Select(f => f.FilialId).ToHashSet();
         todas = escolhidas.Count == 0;
@@ -188,9 +193,9 @@ else if (carregado)
         }
         jaExistia = achado is not null;
         if (achado?.Restaurante is { } r)
-            (nome, endereco, cidade, uf, telefone) = (r.Nome, r.Endereco, r.Cidade, r.Uf, r.Telefone);
+            (nome, endereco, cidade, uf, telefone, whatsApp) = (r.Nome, r.Endereco, r.Cidade, r.Uf, r.Telefone, r.WhatsApp);
         else
-            (nome, endereco, cidade, uf, telefone) = ("", null, "", null, null);
+            (nome, endereco, cidade, uf, telefone, whatsApp) = ("", null, "", null, null, null);
         SugerirFiliais();
         etapa = Etapa.Dados;
         carregado = true;
@@ -213,7 +218,7 @@ else if (carregado)
     {
         mensagem = null;
         if (!todas && escolhidas.Count == 0) { Falhar("Escolha pelo menos uma filial, ou marque \"Todas as filiais\"."); return; }
-        var dados = new DadosRestaurante(nome, cnpj, endereco, cidade, uf, telefone);
+        var dados = new DadosRestaurante(nome, cnpj, endereco, cidade, uf, telefone, whatsApp);
         var conv = new DadosConvenio(presencial, delivery, todas ? [] : escolhidas.ToList(), inicio);
         salvando = true;
         try

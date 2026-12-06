@@ -236,18 +236,54 @@ public class PedidoTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
-    public async Task Depois_do_horario_de_entrega_o_pedido_sai_da_tela_e_fica_no_historico()
+    public async Task Depois_do_horario_de_entrega_o_pedido_fica_um_tempo_na_tela_e_depois_so_no_historico()
     {
         var (c, _, barato, _, _) = await CenarioAsync(); // entrega às 12:00
         Assert.Null((await Servico().PedirAsync(c.Id, new PedidoNovo(barato.Id, null))).Erro);
 
         _relogio.Agora = DateTimeOffset.Parse("2026-12-03T15:00:00Z"); // 12:00 em Brasília: ainda aparece
         Assert.Single(await Servico().DeHojeAsync(c.Id));
-        _relogio.Agora = DateTimeOffset.Parse("2026-12-03T15:01:00Z"); // 12:01: já foi entregue
+        _relogio.Agora = DateTimeOffset.Parse("2026-12-03T17:00:00Z"); // 14:00: ainda dá para avisar que não chegou
+        Assert.Single(await Servico().DeHojeAsync(c.Id));
+        _relogio.Agora = DateTimeOffset.Parse("2026-12-03T17:01:00Z"); // 14:01: só no histórico
         Assert.Empty(await Servico().DeHojeAsync(c.Id));
 
         await using var db = pg.NovoContexto();
         var historico = await new AcessoColaboradorService(db, _relogio).HistoricoAsync(c.Id, 2026, 12);
         Assert.Equal("Entrega · Marmita", Assert.Single(historico.Itens).Pedido);
+    }
+
+    [Fact]
+    public async Task Avisa_que_nao_recebeu_so_depois_do_horario_de_entrega_e_o_restaurante_ve()
+    {
+        var (c, r, barato, _, _) = await CenarioAsync(); // entrega às 12:00
+        var pedido = (await Servico().PedirAsync(c.Id, new PedidoNovo(barato.Id, null))).Pedido!;
+        Assert.False(pedido.PodeAvisarNaoRecebido);
+        Assert.NotNull(await Servico().AvisarNaoRecebidoAsync(c.Id, pedido.Id)); // 09:00: cedo demais
+
+        _relogio.Agora = DateTimeOffset.Parse("2026-12-03T15:20:00Z"); // 12:20
+        Assert.True(Assert.Single(await Servico().DeHojeAsync(c.Id)).PodeAvisarNaoRecebido);
+        var outro = await CenarioAsync();
+        Assert.NotNull(await Servico().AvisarNaoRecebidoAsync(outro.c.Id, pedido.Id)); // pedido de outra pessoa
+        Assert.Null(await Servico().AvisarNaoRecebidoAsync(c.Id, pedido.Id));
+
+        var naTela = Assert.Single(await Servico().DeHojeAsync(c.Id));
+        Assert.False(naTela.PodeAvisarNaoRecebido);
+        Assert.Equal(_relogio.Agora, naTela.NaoRecebidoEm);
+        Assert.Equal(_relogio.Agora, Assert.Single(await Servico().DoRestauranteAsync(r.Id, Hoje)).NaoRecebidoEm);
+    }
+
+    [Theory]
+    [InlineData(null, "(11) 98765-4321", "(11) 98765-4321")] // telefone celular serve de WhatsApp
+    [InlineData(null, "(11) 3333-4444", null)]               // fixo não
+    [InlineData("11 91234-5678", "(11) 3333-4444", "11 91234-5678")]
+    public void Numero_do_whatsapp(string? whats, string? telefone, string? esperado) =>
+        Assert.Equal(esperado, WhatsApp.Numero(whats, telefone));
+
+    [Fact]
+    public void Link_do_whatsapp_tem_o_codigo_do_brasil_e_a_mensagem()
+    {
+        Assert.Equal("https://wa.me/5511987654321", WhatsApp.Link("(11) 98765-4321"));
+        Assert.Equal("https://wa.me/5511987654321?text=Ol%C3%A1%21", WhatsApp.Link("+55 11 98765-4321", "Olá!"));
     }
 }

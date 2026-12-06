@@ -32,7 +32,7 @@
                     <dt>Entrega</dt><dd>@(meu.EntregaAs is null ? "" : $"às {meu.EntregaAs} · ")@meu.Local</dd>
                     @if (meu.ValorAPagar > 0) { <dt>Você paga</dt><dd>@Formato.Reais(meu.ValorAPagar) na entrega</dd> }
                 </dl>
-                @if (meu.PodeCancelar)
+                @if (meu.PodeCancelar && !meu.PodeAvisarNaoRecebido && meu.NaoRecebidoEm is null)
                 {
                     @if (cancelando == meu.Id)
                     {
@@ -48,9 +48,36 @@
                         <p class="apoio pequeno">Dá para cancelar até as @meu.CancelarAte.</p>
                     }
                 }
+                else if (meu.NaoRecebidoEm is { } quando)
+                {
+                    <p class="nao-recebido" role="status">Você avisou às @quando.ToLocalTime().ToString("HH:mm") que o pedido não chegou. O restaurante já vê o aviso.</p>
+                }
+                else if (meu.PodeAvisarNaoRecebido)
+                {
+                    @if (avisandoNaoRecebido == meu.Id)
+                    {
+                        <p class="pergunta">Avisar o restaurante que o pedido não chegou?</p>
+                        <div class="botoes-lado">
+                            <button class="btn btn-outline-secondary btn-lg" @onclick="() => avisandoNaoRecebido = null" disabled="@ocupado">Voltar</button>
+                            <button class="btn btn-danger btn-lg" @onclick="() => AvisarNaoRecebidoAsync(meu)" disabled="@ocupado">Sim, não recebi</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="apoio pequeno">Chegou tudo certo? Se a marmita não chegou, avise o restaurante.</p>
+                        <button class="btn btn-outline-danger btn-lg w-100" @onclick="() => avisandoNaoRecebido = meu.Id">Não recebi</button>
+                    }
+                }
                 else
                 {
                     <p class="apoio pequeno">O prazo para cancelar terminou às @meu.CancelarAte. Se precisar, fale com o restaurante.</p>
+                }
+                @if (meu.WhatsApp is { } zap)
+                {
+                    <a class="btn btn-whatsapp btn-lg w-100 mt-2" href="@WhatsApp.Link(zap, MensagemPedido(meu, p))" target="_blank" rel="noopener">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.6 2.1 1.1 1 2 1.3 2.3 1.4.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg>
+                        Falar com o restaurante
+                    </a>
                 }
             </section>
         }
@@ -223,8 +250,33 @@ else
     private string? erro, erroPedido, erroCancelamento, aviso, observacao, terceiro;
     private PratoDoCardapio? escolhido;
     private RestauranteConveniado? restauranteEscolhido;
-    private Guid? cancelando;
+    private Guid? cancelando, avisandoNaoRecebido;
     private bool ocupado, rolou, paraOutra, revisando;
+
+    // Mensagem já escrita para o WhatsApp do restaurante, com quem pediu e o quê.
+    private static string MensagemPedido(MeuPedido m, PerfilColaborador p) =>
+        $"Olá! Sou {p.Nome} ({p.Empresa}, mat. {p.Matricula}). Pedi pelo RefeClub: {m.Prato}"
+        + (m.ParaTerceiro is null ? "" : $" para {m.ParaTerceiro}")
+        + (m.EntregaAs is null ? "." : $", entrega às {m.EntregaAs}.")
+        + (m.NaoRecebidoEm is not null || m.PodeAvisarNaoRecebido ? " O pedido ainda não chegou." : "");
+
+    private async Task AvisarNaoRecebidoAsync(MeuPedido pedido)
+    {
+        ocupado = true;
+        erroCancelamento = null;
+        var r = await Api.AvisarNaoRecebidoAsync(pedido.Id);
+        ocupado = false;
+        avisandoNaoRecebido = null;
+        if (r.Ok)
+        {
+            MostrarAviso("Aviso enviado. O restaurante vai ver que o pedido não chegou.");
+            await CarregarAsync();
+        }
+        else
+        {
+            erroCancelamento = r.Erro;
+        }
+    }
 
     // O pedido do próprio colaborador (o benefício do dia); os outros são para terceiros.
     private MeuPedido? MeuProprio => pedidos.FirstOrDefault(x => x.ParaTerceiro is null);

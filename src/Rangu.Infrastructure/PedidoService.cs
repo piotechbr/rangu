@@ -13,7 +13,8 @@ public sealed record ResultadoPedido(MeuPedido? Pedido, string? Erro)
 /// <summary>Linha da lista de pedidos do restaurante.</summary>
 public sealed record PedidoParaRestaurante(
     Guid Id, string Colaborador, string Matricula, string? Setor, string Empresa, string Local,
-    string Prato, string? Observacao, decimal ValorAPagar, StatusPedido Status, DateTimeOffset CriadoEm, string? ParaTerceiro);
+    string Prato, string? Observacao, decimal ValorAPagar, StatusPedido Status, DateTimeOffset CriadoEm, string? ParaTerceiro,
+    DateTimeOffset? NaoRecebidoEm = null);
 
 /// <summary>
 /// Pedidos de entrega. Um para si por colaborador por dia (e, se o restaurante aceitar, outros para terceiros), até o horário limite.
@@ -144,7 +145,7 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
 
     /// <summary>
     /// Pedidos confirmados de hoje que ainda não foram entregues: o do próprio colaborador primeiro, depois os para terceiros.
-    /// Passado o horário de entrega do restaurante, o pedido sai da tela e fica só no histórico.
+    /// Passado o horário de entrega, o pedido fica mais um tempo na tela (para avisar que não chegou) e depois só no histórico.
     /// </summary>
     public async Task<List<MeuPedido>> DeHojeAsync(Guid colaboradorId, CancellationToken ct = default)
     {
@@ -155,7 +156,7 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
             .Where(p => p.ColaboradorId == colaboradorId && p.Data == hoje && p.Status == StatusPedido.Confirmado)
             .OrderBy(p => p.ParaTerceiro != null).ThenBy(p => p.CriadoEm).ToListAsync(ct);
         var hora = Regras.HoraEmBrasilia(agora);
-        return pedidos.Where(p => p.Restaurante!.EntregaAs is not { } entrega || hora <= entrega)
+        return pedidos.Where(p => p.Restaurante!.EntregaAs is not { } entrega || hora <= entrega || hora - entrega <= JanelaNaoRecebido)
             .Select(p => ParaColaborador(p, p.Restaurante!, agora)).ToList();
     }
 
@@ -179,6 +180,30 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         return null;
     }
 
+    /// <summary>Por quanto tempo depois do horário de entrega o pedido continua na tela do colaborador.</summary>
+    public static readonly TimeSpan JanelaNaoRecebido = TimeSpan.FromHours(2);
+
+    /// <summary>
+    /// O colaborador avisa que a entrega não chegou. Só no dia, depois do horário de entrega.
+    /// O pedido e o uso do benefício continuam valendo: o restaurante vê o aviso e resolve com o colaborador.
+    /// </summary>
+    public async Task<string?> AvisarNaoRecebidoAsync(Guid colaboradorId, Guid pedidoId, CancellationToken ct = default)
+    {
+        var agora = relogio.GetUtcNow();
+        await using var db = await banco.CreateDbContextAsync(ct);
+        var pedido = await db.Pedidos.Include(p => p.Restaurante)
+            .FirstOrDefaultAsync(p => p.Id == pedidoId && p.ColaboradorId == colaboradorId, ct);
+        if (pedido is null || pedido.Status == StatusPedido.Cancelado) return "Pedido não encontrado.";
+        if (pedido.NaoRecebidoEm is not null) return null; // já avisou
+        if (!PodeAvisarNaoRecebido(pedido, pedido.Restaurante!, agora))
+            return pedido.Data != Regras.DataEmBrasilia(agora)
+                ? "Só dá para avisar no dia do pedido. Fale com o restaurante."
+                : $"A entrega está marcada para as {Regras.Hora(pedido.Restaurante!.EntregaAs ?? pedido.Restaurante.PedidosAte)}. Se não chegar, avise depois desse horário.";
+        pedido.NaoRecebidoEm = agora;
+        await db.SaveChangesAsync(ct);
+        return null;
+    }
+
     /// <summary>Pedidos do restaurante na data, para a lista e a impressão.</summary>
     public async Task<List<PedidoParaRestaurante>> DoRestauranteAsync(Guid restauranteId, DateOnly data, CancellationToken ct = default)
     {
@@ -186,7 +211,7 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         return (await db.Pedidos.AsNoTracking()
                 .Where(p => p.RestauranteId == restauranteId && p.Data == data)
                 .Select(p => new PedidoParaRestaurante(p.Id, p.Colaborador!.Nome, p.Colaborador.Matricula, p.Colaborador.Setor,
-                    p.Empresa!.Nome, p.LocalEntrega, p.NomePrato, p.Observacao, p.ValorAPagar, p.Status, p.CriadoEm, p.ParaTerceiro))
+                    p.Empresa!.Nome, p.LocalEntrega, p.NomePrato, p.Observacao, p.ValorAPagar, p.Status, p.CriadoEm, p.ParaTerceiro, p.NaoRecebidoEm))
                 .ToListAsync(ct))
             .OrderBy(p => p.Local, StringComparer.Create(Regras.PtBr, true))
             .ThenBy(p => p.Colaborador, StringComparer.Create(Regras.PtBr, true))
@@ -208,8 +233,19 @@ public sealed class PedidoService(IDbContextFactory<RanguDbContext> banco, Carda
         && p.Data == Regras.DataEmBrasilia(agora)
         && r.LimiteCancelamento is { } limite && Regras.HoraEmBrasilia(agora) <= limite;
 
+    private static bool PodeAvisarNaoRecebido(Pedido p, Restaurante r, DateTimeOffset agora)
+    {
+        if (p.Status != StatusPedido.Confirmado || p.Data != Regras.DataEmBrasilia(agora)) return false;
+        // Depois do horário de entrega (sem horário de entrega: depois do fim dos pedidos).
+        var entrega = r.EntregaAs ?? r.PedidosAte;
+        return entrega is null || Regras.HoraEmBrasilia(agora) >= entrega.Value;
+    }
+
     private static MeuPedido ParaColaborador(Pedido p, Restaurante r, DateTimeOffset agora) =>
         new(p.Id, r.Nome, p.NomePrato, p.Itens, p.Observacao, p.LocalEntrega,
             r.EntregaAs is null ? null : Regras.Hora(r.EntregaAs), Regras.Hora(r.PedidosAte), Regras.Hora(r.LimiteCancelamento),
-            p.ValorAPagar, PodeCancelar(p, r, agora), p.ParaTerceiro, p.CriadoEm);
+            p.ValorAPagar, PodeCancelar(p, r, agora), p.ParaTerceiro, p.CriadoEm,
+            WhatsApp.Numero(r.WhatsApp, r.Telefone),
+            p.NaoRecebidoEm is null && PodeAvisarNaoRecebido(p, r, agora),
+            p.NaoRecebidoEm);
 }

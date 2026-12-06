@@ -38,6 +38,8 @@ public class Pedido
     public DateTimeOffset CriadoEm { get; set; }
     public StatusPedido Status { get; set; } = StatusPedido.Confirmado;
     public DateTimeOffset? CanceladoEm { get; set; }
+    /// <summary>Quando o colaborador avisou que a entrega não chegou. Vazio = não houve aviso.</summary>
+    public DateTimeOffset? NaoRecebidoEm { get; set; }
 
     /// <summary>Para quem é a marmita, quando o colaborador pede para outra pessoa. Vazio = para ele mesmo.</summary>
     public string? ParaTerceiro { get; set; }

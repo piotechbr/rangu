@@ -27,6 +27,11 @@
         <label class="form-label" for="telefone">Telefone</label>
         <input id="telefone" class="form-control form-control-lg" @bind="telefone" inputmode="tel" />
     </div>
+    <div class="campo">
+        <label class="form-label" for="whatsapp">WhatsApp <small class="texto-apoio">(opcional)</small></label>
+        <input id="whatsapp" class="form-control form-control-lg" @bind="whatsApp" inputmode="tel" maxlength="30" placeholder="(11) 98765-4321" />
+        <small class="texto-apoio">Aparece no app para o colaborador mandar mensagem. Vazio: usa o telefone, se for celular.</small>
+    </div>
     <div class="campo largo">
         <label class="form-label" for="endereco">Endereço</label>
         <input id="endereco" class="form-control form-control-lg" @bind="endereco" />
@@ -73,7 +78,7 @@
     [Parameter] public Guid? Id { get; set; }
 
     private string nome = "", cnpj = "";
-    private string? telefone, endereco, uf, mensagem;
+    private string? telefone, whatsApp, endereco, uf, mensagem;
     private string cidade = "";
     private bool ativo = true, sucesso;
     private List<(Guid, string, Convenio)> empresas = [];
@@ -85,6 +90,7 @@
         var r = await db.Restaurantes.FirstOrDefaultAsync(x => x.Id == id);
         if (r is null) { Nav.NavigateTo("admin"); return; }
         (nome, cnpj, telefone, endereco, cidade, uf, ativo) = (r.Nome, Regras.FormatarCnpj(r.Cnpj), r.Telefone, r.Endereco, r.Cidade, r.Uf, r.Ativo);
+        whatsApp = r.WhatsApp;
         empresas = (await db.Convenios.Include(v => v.Empresa).Where(v => v.RestauranteId == id).ToListAsync())
             .OrderBy(v => v.Empresa!.Nome).Select(v => (v.EmpresaId, v.Empresa!.Nome, v)).ToList();
     }
@@ -94,6 +100,7 @@
         var doc = Regras.SoDigitos(cnpj);
         if (nome.Trim() == "") { Falhar("Informe o nome."); return; }
         if (doc.Length != 14) { Falhar("O CNPJ precisa ter 14 dígitos."); return; }
+        if (!string.IsNullOrWhiteSpace(whatsApp) && !WhatsApp.Valido(whatsApp)) { Falhar("WhatsApp inválido: use DDD + número, ex.: (11) 98765-4321."); return; }
 
         await using var db = await Banco.CreateDbContextAsync();
         if (await db.Restaurantes.AnyAsync(x => x.Id != (Id ?? Guid.Empty) && x.Cnpj == doc)) { Falhar("Já existe um restaurante com este CNPJ."); return; }
@@ -102,6 +109,7 @@
         if (Id is { } id) r = await db.Restaurantes.FirstAsync(x => x.Id == id);
         else db.Restaurantes.Add(r = new Restaurante { Nome = "", Cnpj = "" });
         (r.Nome, r.Cnpj, r.Telefone, r.Endereco, r.Ativo) = (nome.Trim(), doc, telefone?.Trim(), endereco?.Trim(), ativo);
+        r.WhatsApp = string.IsNullOrWhiteSpace(whatsApp) ? null : whatsApp.Trim();
         r.Cidade = cidade.Trim();
         r.Uf = string.IsNullOrWhiteSpace(uf) ? null : uf.Trim().ToUpperInvariant();
         await db.SaveChangesAsync();

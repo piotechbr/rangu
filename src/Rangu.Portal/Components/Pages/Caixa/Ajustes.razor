@@ -31,6 +31,11 @@
         <label class="form-label" for="telefone">Telefone</label>
         <input id="telefone" class="form-control form-control-lg" @bind="telefone" inputmode="tel" maxlength="30" />
     </div>
+    <div class="campo">
+        <label class="form-label" for="whatsapp">WhatsApp <small class="texto-apoio">(opcional)</small></label>
+        <input id="whatsapp" class="form-control form-control-lg" @bind="whatsApp" inputmode="tel" maxlength="30" placeholder="(11) 98765-4321" />
+        <small class="texto-apoio">Aparece no app para o colaborador mandar mensagem. Vazio: usa o telefone, se for celular.</small>
+    </div>
 
     <fieldset class="campo largo grupo">
         <legend class="form-label">Pedidos para entrega</legend>
@@ -74,7 +79,7 @@
 </form>
 
 @code {
-    private string? endereco, telefone, uf, mensagem;
+    private string? endereco, telefone, whatsApp, uf, mensagem;
     private string cidade = "";
     private bool recebePedidos, aceitaTerceiros, aceitaEspecial, sucesso;
     private int? limiteDia;
@@ -84,7 +89,7 @@
     {
         await using var db = await Banco.CreateDbContextAsync();
         var r = await db.Restaurantes.AsNoTracking().FirstAsync(x => x.Id == RestauranteId);
-        (endereco, telefone, cidade, uf) = (r.Endereco, r.Telefone, r.Cidade, r.Uf);
+        (endereco, telefone, whatsApp, cidade, uf) = (r.Endereco, r.Telefone, r.WhatsApp, r.Cidade, r.Uf);
         recebePedidos = r.PedidosAte is not null;
         (limiteDia, aceitaTerceiros, aceitaEspecial) = (r.LimitePedidosDia, r.AceitaTerceiros, r.AceitaPedidoEspecial);
         pedidosAte = r.PedidosAte ?? pedidosAte;
@@ -95,6 +100,7 @@
     private async Task SalvarAsync()
     {
         if (cidade.Trim() == "") { (sucesso, mensagem) = (false, "Informe a cidade."); return; }
+        if (!string.IsNullOrWhiteSpace(whatsApp) && !WhatsApp.Valido(whatsApp)) { (sucesso, mensagem) = (false, "WhatsApp inválido: use DDD + número, ex.: (11) 98765-4321."); return; }
         if (uf is { Length: > 0 } u && u.Trim().Length != 2) { (sucesso, mensagem) = (false, "Use a sigla do estado (ex.: SP)."); return; }
         if (recebePedidos && limiteDia is < 1) { (sucesso, mensagem) = (false, "O limite de pedidos precisa ser 1 ou mais (ou vazio, sem limite)."); return; }
         if (recebePedidos && (entregaAs < pedidosAte || entregaAs < cancelamentosAte))
@@ -106,6 +112,7 @@
         var r = await db.Restaurantes.FirstAsync(x => x.Id == RestauranteId);
         r.Endereco = string.IsNullOrWhiteSpace(endereco) ? null : endereco.Trim();
         r.Telefone = string.IsNullOrWhiteSpace(telefone) ? null : telefone.Trim();
+        r.WhatsApp = string.IsNullOrWhiteSpace(whatsApp) ? null : whatsApp.Trim();
         r.Cidade = cidade.Trim();
         r.Uf = string.IsNullOrWhiteSpace(uf) ? null : uf.Trim().ToUpperInvariant();
         r.PedidosAte = recebePedidos ? pedidosAte : null;

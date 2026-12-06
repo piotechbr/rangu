@@ -113,6 +113,10 @@ logado.MapPost("/pedidos", async (PedidoNovo novo, ClaimsPrincipal u, PedidoServ
 logado.MapPost("/pedidos/{id:guid}/cancelar", async (Guid id, ClaimsPrincipal u, PedidoService s, CancellationToken ct) =>
     await s.CancelarAsync(Id(u), id, ct) is { } erro ? Results.BadRequest(new Problema(erro)) : Results.NoContent());
 
+// A entrega não chegou: o restaurante vê o aviso na lista de pedidos.
+logado.MapPost("/pedidos/{id:guid}/nao-recebi", async (Guid id, ClaimsPrincipal u, PedidoService s, CancellationToken ct) =>
+    await s.AvisarNaoRecebidoAsync(Id(u), id, ct) is { } erro ? Results.BadRequest(new Problema(erro)) : Results.NoContent());
+
 // Fotos dos pratos (mesmo esquema do portal: cada foto nova tem id novo, então pode ficar em cache para sempre).
 app.MapGet("/imagens/{id:guid}", async (Guid id, bool? mini, RanguDbContext db, HttpContext http, CancellationToken ct) =>
 {

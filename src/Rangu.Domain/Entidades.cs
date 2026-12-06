@@ -86,6 +86,8 @@ public class Restaurante
     public required string Cnpj { get; set; }
     public string? Endereco { get; set; }
     public string? Telefone { get; set; }
+    /// <summary>Número do WhatsApp para o colaborador mandar mensagem. Vazio = usa o telefone, se for celular.</summary>
+    public string? WhatsApp { get; set; }
     public string Cidade { get; set; } = "";
     public string? Uf { get; set; }
     /// <summary>Empresa que cadastrou o restaurante (o RH dela pode gerenciar os acessos do caixa). Vazio = cadastrado pela administração.</summary>
