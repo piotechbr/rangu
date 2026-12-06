@@ -22,6 +22,12 @@ public static class Formato
         return $"{DiasSemana[(int)l.DayOfWeek]}, {l:dd/MM} às {l:HH:mm}";
     }
 
+    public static string PrimeiroNome(string nome) =>
+        nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? nome;
+
+    /// <summary>Bom dia, boa tarde ou boa noite pela hora do celular.</summary>
+    public static string Saudacao() => DateTime.Now.Hour switch { < 12 => "Bom dia", < 18 => "Boa tarde", _ => "Boa noite" };
+
     public static string Iniciais(string nome)
     {
         var p = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);

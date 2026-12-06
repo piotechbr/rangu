@@ -15,6 +15,28 @@ window.rangu = {
     },
 
     rolarAte: id => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+
+    // Comemoração rápida quando o pedido é confirmado (respeita quem pede menos movimento).
+    confete: () => {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const cores = ["#c2410c", "#f97316", "#facc15", "#16a34a", "#ec4899", "#3b82f6"];
+        const caixa = document.createElement("div");
+        caixa.className = "confete";
+        caixa.setAttribute("aria-hidden", "true");
+        for (let i = 0; i < 70; i++) {
+            const c = document.createElement("i");
+            c.style.left = Math.random() * 100 + "vw";
+            c.style.background = cores[i % cores.length];
+            c.style.setProperty("--x", (Math.random() * 160 - 80) + "px");
+            c.style.setProperty("--r", (Math.random() * 720 - 360) + "deg");
+            c.style.animationDelay = Math.random() * .35 + "s";
+            c.style.animationDuration = 1.6 + Math.random() * 1.1 + "s";
+            if (i % 3 === 0) c.style.borderRadius = "50%";
+            caixa.appendChild(c);
+        }
+        document.body.appendChild(caixa);
+        setTimeout(() => caixa.remove(), 3400);
+    },
 };
 
 // Spinner nos botões: ao tocar, se o app for ao servidor, o botão gira até a resposta chegar.

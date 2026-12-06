@@ -55,6 +55,18 @@
             </section>
         }
 
+        @if (MeuProprio is null)
+        {
+            <div class="banner-beneficio">
+                <div>
+                    <span class="banner-rotulo">Seu benefício hoje</span>
+                    <strong>até @Formato.Reais(p.ValorSubsidio)</strong>
+                    <span>Escolha o prato e a empresa paga. Bora almoçar?</span>
+                </div>
+                <span class="banner-emoji" aria-hidden="true">🍛</span>
+            </div>
+        }
+
         <h1>Cardápio de hoje</h1>
 
         @if (erro is not null)
@@ -98,7 +110,7 @@
                                     {
                                         <button type="button" class="prato-botao" @onclick="() => Abrir(r, prato)" aria-label="Pedir @prato.Nome">
                                             <ConteudoPrato Prato="prato" />
-                                            <span class="seta" aria-hidden="true">›</span>
+                                            <span class="mais" aria-hidden="true">+</span>
                                         </button>
                                     }
                                     else
@@ -305,10 +317,11 @@ else
         ocupado = false;
         if (r.Valor is { } ok)
         {
-            aviso = ok.ParaTerceiro is null ? "Pedido confirmado!" : $"Pedido para {ok.ParaTerceiro} confirmado!";
+            aviso = ok.ParaTerceiro is null ? "Pedido confirmado! Bom apetite 😋" : $"Pedido para {ok.ParaTerceiro} confirmado! 🎉";
             Fechar();
             await CarregarAsync();
             await JS.InvokeVoidAsync("window.scrollTo", 0, 0);
+            await JS.InvokeVoidAsync("rangu.confete");
         }
         else
         {

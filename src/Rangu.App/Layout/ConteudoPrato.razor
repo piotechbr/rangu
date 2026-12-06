@@ -1,12 +1,4 @@
-@* Foto, nome, itens e preço de um prato no cardápio do app *@
-@if (Prato.Miniatura is not null)
-{
-    <img src="@Prato.Miniatura" alt="" class="foto-prato" loading="lazy" />
-}
-else
-{
-    <span class="foto-prato vazia" aria-hidden="true">🍽</span>
-}
+@* Nome, itens, preço e foto de um prato no cardápio do app (foto à direita, como nos apps de comida) *@
 <span class="prato-texto">
     <span class="prato-nome">@Prato.Nome @if (Prato.Esgotado) { <span class="selo esgotou">Esgotou</span> }</span>
     @if (Prato.Itens.Count > 0)
@@ -17,8 +9,23 @@ else
     {
         <span class="apoio">@Prato.Descricao</span>
     }
-    <span class="prato-preco">@(Prato.Preco is { } v ? Formato.Reais(v) : "Pelo valor do benefício")</span>
+    @if (Prato.Preco is { } v)
+    {
+        <span class="prato-preco">@Formato.Reais(v)</span>
+    }
+    else
+    {
+        <span class="prato-preco beneficio">Coberto pelo benefício</span>
+    }
 </span>
+@if (Prato.Miniatura is not null)
+{
+    <img src="@Prato.Miniatura" alt="" class="foto-prato" loading="lazy" />
+}
+else
+{
+    <span class="foto-prato vazia" aria-hidden="true">🍽</span>
+}
 
 @code {
     [Parameter, EditorRequired] public PratoDoCardapio Prato { get; set; } = default!;

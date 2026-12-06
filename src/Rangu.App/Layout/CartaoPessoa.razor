@@ -1,4 +1,4 @@
-@* Identificação do colaborador no topo das telas (foto ou iniciais, nome, matrícula, setor e empresa) *@
+@* Identificação do colaborador no topo das telas: foto ou iniciais, saudação e empresa *@
 <header class="cartao-pessoa">
     @if (Perfil.FotoUrl is not null)
     {
@@ -8,10 +8,9 @@
     {
         <div class="foto iniciais" aria-hidden="true">@Formato.Iniciais(Perfil.Nome)</div>
     }
-    <div>
-        <div class="nome">@Perfil.Nome</div>
-        <div>Matrícula @Perfil.Matricula@(Perfil.Setor is null ? "" : $" · {Perfil.Setor}")</div>
-        <div class="apoio">@Perfil.Empresa</div>
+    <div class="cartao-pessoa-texto">
+        <div class="nome">@Formato.Saudacao(), @Formato.PrimeiroNome(Perfil.Nome)! <span aria-hidden="true">👋</span></div>
+        <div class="apoio">@Perfil.Empresa · Mat. @Perfil.Matricula@(Perfil.Setor is null ? "" : $" · {Perfil.Setor}")</div>
     </div>
 </header>
 
