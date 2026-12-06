@@ -25,10 +25,13 @@ async function onInstall(event) {
         .filter(asset => !offlineAssetsExclude.some(pattern => pattern.test(asset.url)))
         .map(asset => new Request(asset.url, { integrity: asset.hash, cache: 'no-cache' }));
     await caches.open(cacheName).then(cache => cache.addAll(assetsRequests));
+    // Versão nova assume logo, sem esperar o app ser fechado de vez (o index.html recarrega uma vez).
+    self.skipWaiting();
 }
 
 async function onActivate(event) {
     console.info('Service worker: Activate');
+    await self.clients.claim();
 
     // Delete unused caches
     const cacheKeys = await caches.keys();

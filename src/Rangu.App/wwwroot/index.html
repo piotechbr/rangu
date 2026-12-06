@@ -32,7 +32,15 @@
     </div>
     <script src="js/rangu.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
-    <script>navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
+    <script>
+        // Versão nova publicada: o service worker novo assume e o app recarrega uma vez, já atualizado.
+        if (navigator.serviceWorker) {
+            const tinha = !!navigator.serviceWorker.controller;
+            let recarregou = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha && !recarregou) { recarregou = true; location.reload(); } });
+            navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });
+        }
+    </script>
 </body>
 
 </html>
