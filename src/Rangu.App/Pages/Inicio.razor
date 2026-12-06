@@ -1,0 +1,9 @@
+@page "/"
+@inject NavigationManager Nav
+
+@* O app abre no cardápio do dia (o QR code fica em /qr, no botão do meio da barra). *@
+<p class="carregando tela-cheia" role="status">Carregando…</p>
+
+@code {
+    protected override void OnInitialized() => Nav.NavigateTo("cardapio", replace: true);
+}

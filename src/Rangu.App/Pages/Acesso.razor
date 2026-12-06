@@ -83,7 +83,7 @@
     {
         if (await Sessao.CarregarAsync())
         {
-            Nav.NavigateTo("", replace: true);
+            Nav.NavigateTo("cardapio", replace: true);
             return;
         }
         codigoEmpresa = EmpresaNoLink ?? await Sessao.EmpresaLembradaAsync() ?? "";
@@ -132,7 +132,7 @@
         if (r.Valor is { } ok)
         {
             await Sessao.EntrarAsync(ok);
-            Nav.NavigateTo("historico", replace: true); // ao entrar, abre o histórico
+            Nav.NavigateTo("cardapio", replace: true); // ao entrar, abre o cardápio do dia
         }
         else erro = r.Erro;
     }
