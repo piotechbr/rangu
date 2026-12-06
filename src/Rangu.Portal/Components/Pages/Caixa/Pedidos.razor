@@ -24,6 +24,19 @@
     }
 </nav>
 
+@if (empresas.Count > 0)
+{
+    <div class="filtros nao-imprimir">
+        <select class="form-select form-select-lg" value="@empresa" @onchange="EscolherEmpresaAsync" aria-label="Empresa">
+            <option value="">Todas as empresas (@Quantidade(todos.Count(p => p.Status == StatusPedido.Confirmado)))</option>
+            @foreach (var e in empresas)
+            {
+                <option value="@e">@e (@Quantidade(todos.Count(p => p.Empresa == e && p.Status == StatusPedido.Confirmado)))</option>
+            }
+        </select>
+    </div>
+}
+
 <p class="texto-apoio nao-imprimir">
     @if (pedidosAte is null)
     {
@@ -37,13 +50,13 @@
 </p>
 
 <div class="so-impressao cabecalho-impressao">
-    <strong>@nomeRestaurante</strong> · Pedidos de @dia.ToString("dddd, dd/MM/yyyy", Regras.PtBr)@(entregaAs is null ? "" : $" · entrega às {Regras.Hora(entregaAs)}")
+    <strong>@nomeRestaurante</strong>@(empresa == "" ? "" : $" · {empresa}") · Pedidos de @dia.ToString("dddd, dd/MM/yyyy", Regras.PtBr)@(entregaAs is null ? "" : $" · entrega às {Regras.Hora(entregaAs)}")
     · impresso às @Regras.HoraEmBrasilia(Relogio.GetUtcNow()).ToString("HH:mm")
 </div>
 
 @if (confirmados.Count == 0)
 {
-    <p class="vazio">Nenhum pedido @(dia == Hoje ? "hoje" : "neste dia") até agora.</p>
+    <p class="vazio">Nenhum pedido @(empresa == "" ? "" : $"de {empresa} ")@(dia == Hoje ? "hoje" : "neste dia") até agora.</p>
 }
 else
 {
@@ -111,7 +124,13 @@ else
 
 @code {
     private DateOnly dia;
-    private List<PedidoParaRestaurante> confirmados = [], cancelados = [];
+    private const string ChaveEmpresa = "rangu.portal.empresaRestaurante"; // a mesma da tela Hoje
+    private List<PedidoParaRestaurante> todos = [];
+    private List<string> empresas = [];
+    private string empresa = ""; // vazio = todas
+    private IEnumerable<PedidoParaRestaurante> DaEmpresa => empresa == "" ? todos : todos.Where(p => p.Empresa == empresa);
+    private List<PedidoParaRestaurante> confirmados => DaEmpresa.Where(p => p.Status == StatusPedido.Confirmado).ToList();
+    private List<PedidoParaRestaurante> cancelados => DaEmpresa.Where(p => p.Status == StatusPedido.Cancelado).ToList();
     private TimeOnly? pedidosAte, cancelarAte, entregaAs;
     private int? limiteDia;
     private string nomeRestaurante = "";
@@ -124,10 +143,13 @@ else
         {
             var r = await db.Restaurantes.AsNoTracking().FirstAsync(x => x.Id == RestauranteId);
             (nomeRestaurante, pedidosAte, cancelarAte, entregaAs, limiteDia) = (r.Nome, r.PedidosAte, r.LimiteCancelamento, r.EntregaAs, r.LimitePedidosDia);
+            // Empresas com convênio de entrega, mais alguma que tenha pedido no dia.
+            var conveniadas = await db.Empresas
+                .Where(e => db.Convenios.Any(v => v.EmpresaId == e.Id && v.RestauranteId == RestauranteId && v.Delivery && v.Ativo))
+                .Select(e => e.Nome).ToListAsync();
+            todos = await PedidosServico.DoRestauranteAsync(RestauranteId, dia);
+            empresas = conveniadas.Concat(todos.Select(p => p.Empresa)).Distinct().OrderBy(n => n).ToList();
         }
-        var todos = await PedidosServico.DoRestauranteAsync(RestauranteId, dia);
-        confirmados = todos.Where(p => p.Status == StatusPedido.Confirmado).ToList();
-        cancelados = todos.Where(p => p.Status == StatusPedido.Cancelado).ToList();
 
         // Hoje: atualiza a cada 30 s, para o restaurante ver os pedidos chegando.
         atualizador ??= new Timer(_ => InvokeAsync(async () =>
@@ -142,6 +164,19 @@ else
     {
         dia = d;
         await CarregarAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool primeiraVez)
+    {
+        if (!primeiraVez) return;
+        var salva = await JS.InvokeAsync<string?>("localStorage.getItem", ChaveEmpresa) ?? "";
+        if (salva != empresa) { empresa = salva; StateHasChanged(); }
+    }
+
+    private async Task EscolherEmpresaAsync(ChangeEventArgs e)
+    {
+        empresa = e.Value?.ToString() ?? "";
+        await JS.InvokeVoidAsync("localStorage.setItem", ChaveEmpresa, empresa);
     }
 
     private string RotuloCurto(DateOnly d) =>

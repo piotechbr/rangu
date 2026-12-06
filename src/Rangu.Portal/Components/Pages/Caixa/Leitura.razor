@@ -13,7 +13,7 @@
 
 <section class="resumo-dia">
     <div class="resumo-topo">
-        <h1>Hoje <small>@Refeicoes(TotalValidas)@(mostrarValores ? $" · {TotalValor:C}" : "")</small></h1>
+        <h1>Hoje <small>@Refeicoes(Validas.Count())@(mostrarValores ? $" · {Validas.Sum(h => h.Valor):C}" : "")</small></h1>
         <button class="btn btn-outline-secondary" @onclick="AlternarValoresAsync" aria-pressed="@mostrarValores">
             @(mostrarValores ? "Ocultar valores" : "Mostrar valores")
         </button>
@@ -23,7 +23,19 @@
     {
         <p class="texto-apoio">Nenhuma empresa conveniada ainda.</p>
     }
-    @foreach (var e in empresas)
+    else
+    {
+        <div class="filtros">
+            <select class="form-select form-select-lg" value="@empresaFiltro" @onchange="EscolherEmpresaAsync" aria-label="Empresa">
+                <option value="">Todas as empresas (@Refeicoes(TotalValidas))</option>
+                @foreach (var e in empresas)
+                {
+                    <option value="@e.Nome">@e.Nome (@Refeicoes(hoje.Count(h => h.EmpresaId == e.Id && h.Status == StatusConsumo.Valido)))</option>
+                }
+            </select>
+        </div>
+    }
+    @foreach (var e in EmpresasVisiveis)
     {
         var pessoas = hoje.Where(h => h.EmpresaId == e.Id).ToList();
         var validas = pessoas.Where(p => p.Status == StatusConsumo.Valido).ToList();
@@ -148,6 +160,8 @@
     [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
 
     private const string ChaveValores = "rangu.portal.mostrarValores";
+    private const string ChaveEmpresa = "rangu.portal.empresaRestaurante"; // a mesma da tela de Pedidos
+    private string empresaFiltro = ""; // vazio = todas
 
     private ElementReference video;
     private IJSObjectReference? modulo;
@@ -166,6 +180,9 @@
     private record EmpresaDia(Guid Id, string Nome);
     private record LinhaHoje(Guid Id, Guid EmpresaId, DateTime Hora, string Nome, string Matricula, string? Setor, decimal Valor, StatusConsumo Status);
 
+    private IEnumerable<EmpresaDia> EmpresasVisiveis => empresaFiltro == "" ? empresas : empresas.Where(e => e.Nome == empresaFiltro);
+    private IEnumerable<LinhaHoje> Validas =>
+        hoje.Where(h => h.Status == StatusConsumo.Valido && EmpresasVisiveis.Any(e => e.Id == h.EmpresaId));
     private int TotalValidas => hoje.Count(h => h.Status == StatusConsumo.Valido);
     private decimal TotalValor => hoje.Where(h => h.Status == StatusConsumo.Valido).Sum(h => h.Valor);
 
@@ -182,7 +199,11 @@
         if (primeiraVez)
         {
             mostrarValores = await JS.InvokeAsync<string?>("localStorage.getItem", ChaveValores) == "1";
-            if (mostrarValores) StateHasChanged();
+            var salva = await JS.InvokeAsync<string?>("localStorage.getItem", ChaveEmpresa) ?? "";
+            // Empresa que não aparece aqui (ex.: convênio só de entrega): mostra todas.
+            empresaFiltro = empresas.Any(e => e.Nome == salva) ? salva : "";
+            if (empresaFiltro != "" && EmpresasVisiveis.FirstOrDefault() is { } unica) abertas.Add(unica.Id);
+            if (mostrarValores || empresaFiltro != "") StateHasChanged();
         }
         if (iniciarCamera)
         {
@@ -212,6 +233,14 @@
     {
         mostrarValores = !mostrarValores;
         await JS.InvokeVoidAsync("localStorage.setItem", ChaveValores, mostrarValores ? "1" : "0");
+    }
+
+    private async Task EscolherEmpresaAsync(ChangeEventArgs e)
+    {
+        empresaFiltro = e.Value?.ToString() ?? "";
+        await JS.InvokeVoidAsync("localStorage.setItem", ChaveEmpresa, empresaFiltro);
+        // Uma empresa só: já abre a lista dela.
+        if (empresaFiltro != "" && EmpresasVisiveis.FirstOrDefault() is { } unica) abertas.Add(unica.Id);
     }
 
     private void Alternar(Guid empresaId)
