@@ -24,35 +24,75 @@
         }
         else
         {
-            @foreach (var (r, i) in restaurantes.Select((x, n) => (x, n)))
+            @if (restaurantes.Any(r => r.Presencial) && restaurantes.Any(r => r.Delivery))
             {
-                @if (!r.DaMinhaFilial && (i == 0 || restaurantes[i - 1].DaMinhaFilial))
+                <div class="chips" role="group" aria-label="Filtrar restaurantes">
+                    @foreach (var (valor, rotulo) in Filtros)
+                    {
+                        <button class="chip @(filtro == valor ? "ativo" : "")" aria-pressed="@(filtro == valor)" @onclick="() => filtro = valor">@rotulo</button>
+                    }
+                </div>
+            }
+            var lista = Visiveis.ToList();
+            @if (lista.Count == 0)
+            {
+                <p class="apoio">Nenhum restaurante com essa opção.</p>
+            }
+            @foreach (var (r, i) in lista.Select((x, n) => (x, n)))
+            {
+                @if (!r.DaMinhaFilial && (i == 0 || lista[i - 1].DaMinhaFilial))
                 {
                     <h2 class="outras-cidades">Em outras cidades</h2>
                     <p class="apoio">O benefício vale no local quando você estiver lá.</p>
                 }
-                <section class="restaurante" aria-label="@r.Nome">
-                    <h2>@r.Nome</h2>
-                    <div class="modos">
-                        @if (r.Presencial) { <span class="selo">Comer no local</span> }
-                        @if (r.Delivery) { <span class="selo">Entrega</span> }
+                var pratos = r.CardapioHoje.Where(x => !x.Esgotado).ToList();
+                var fotos = pratos.Where(x => x.Miniatura is not null).ToList();
+                <section class="restaurante loja" aria-label="@r.Nome">
+                    <div class="loja-topo">
+                        <span class="icone-restaurante" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10v10h16V10" /><path d="M3 10l1.5-6h15L21 10" /><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" /><path d="M10 20v-5h4v5" /></svg></span>
+                        <div class="loja-nome">
+                            <h2>@r.Nome</h2>
+                            @if (r.Cidade != "") { <span class="apoio">@r.Cidade</span> }
+                        </div>
                     </div>
+                    <div class="modos">
+                        @if (r.Presencial) { <span class="selo"><span aria-hidden="true">🍽️</span> Comer no local</span> }
+                        @if (r.Delivery) { <span class="selo"><span aria-hidden="true">🛵</span> Entrega</span> }
+                        @if (SituacaoPedidos(r) is { } s) { <span class="selo @s.Classe">@s.Texto</span> }
+                    </div>
+                    @if (fotos.Count > 0)
+                    {
+                        <a class="vitrine" href="cardapio#r-@r.Id" aria-label="Ver o cardápio de hoje do @r.Nome">
+                            @foreach (var f in fotos.Take(4))
+                            {
+                                <img src="@f.Miniatura" alt="" loading="lazy" />
+                            }
+                            @if (pratos.Count > 4) { <span class="vitrine-mais">+@(pratos.Count - 4)</span> }
+                        </a>
+                    }
                     @if (!string.IsNullOrWhiteSpace(r.Endereco))
                     {
-                        <p class="endereco">@r.Endereco@(r.Cidade == "" ? "" : $" – {r.Cidade}")</p>
+                        <p class="endereco"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg><span>@r.Endereco</span></p>
                     }
-                    <div class="acoes-restaurante">
+                    <div class="acoes-loja">
+                        <a class="acao-loja principal" href="cardapio#r-@r.Id">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 2 2v8" /><path d="M5 3v6M9 3v6" /><path d="M17 21V3c-2 1-3 4-3 8h3" /></svg>
+                            <span>Cardápio <small>@Quantidade(pratos.Count)</small></span>
+                        </a>
                         @if (!string.IsNullOrWhiteSpace(r.Endereco))
                         {
-                            <a class="btn btn-primary" href="@ComoChegar(r)" target="_blank" rel="noopener">Como chegar</a>
+                            <a class="acao-loja" href="@ComoChegar(r)" target="_blank" rel="noopener">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z" /></svg>
+                                <span>Como chegar</span>
+                            </a>
                         }
                         @if (!string.IsNullOrWhiteSpace(r.Telefone))
                         {
-                            <a class="btn btn-outline-secondary" href="tel:@SoDigitos(r.Telefone)">Ligar @r.Telefone</a>
+                            <a class="acao-loja" href="tel:@SoDigitos(r.Telefone)" aria-label="Ligar @r.Telefone">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg>
+                                <span>Ligar</span>
+                            </a>
                         }
-                        <a class="btn btn-outline-secondary" href="cardapio#r-@r.Id">
-                            Cardápio de hoje (@Quantidade(r.CardapioHoje.Count(x => !x.Esgotado)))
-                        </a>
                     </div>
                 </section>
             }
@@ -68,6 +108,17 @@ else
 @code {
     private List<RestauranteConveniado>? restaurantes;
     private string? erro;
+    private string filtro = "todos";
+
+    private static readonly (string Valor, string Rotulo)[] Filtros =
+        [("todos", "Todos"), ("local", "🍽️ Comer no local"), ("entrega", "🛵 Entrega")];
+
+    private IEnumerable<RestauranteConveniado> Visiveis => filtro switch
+    {
+        "local" => restaurantes!.Where(r => r.Presencial),
+        "entrega" => restaurantes!.Where(r => r.Delivery),
+        _ => restaurantes!,
+    };
 
     protected override async Task AoAbrirAsync()
     {
@@ -76,11 +127,18 @@ else
         erro = r.SemInternet ? "Sem internet. A lista aparece quando a conexão voltar." : r.Erro;
     }
 
+    // Entrega para a filial da pessoa: se ainda dá para pedir hoje.
+    private static (string Texto, string Classe)? SituacaoPedidos(RestauranteConveniado r) =>
+        !r.Delivery || !r.DaMinhaFilial || r.PedidosAte is null ? null
+        : r.LimiteAtingido ? ("Pedidos esgotados hoje", "fechado")
+        : r.AceitaPedidoAgora ? ($"Pedidos até {r.PedidosAte}", "ok")
+        : ("Pedidos encerrados hoje", "fechado");
+
     // Abre o Google Maps (app ou site) já com a rota até o endereço.
     private static string ComoChegar(RestauranteConveniado r) =>
         "https://www.google.com/maps/dir/?api=1&destination=" + Uri.EscapeDataString(r.Cidade == "" ? r.Endereco! : $"{r.Endereco}, {r.Cidade}");
 
     private static string SoDigitos(string t) => new(t.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray());
 
-    private static string Quantidade(int n) => n == 1 ? "1 prato" : $"{n} pratos";
+    private static string Quantidade(int n) => n == 0 ? "nada hoje" : n == 1 ? "1 prato" : $"{n} pratos";
 }
