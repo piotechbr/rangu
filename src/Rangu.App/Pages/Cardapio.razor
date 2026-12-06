@@ -11,7 +11,7 @@
 
         @if (aviso is not null)
         {
-            <div class="alert alert-success" role="status">@aviso</div>
+            <div class="alert alert-success aviso-temporario" role="status" @key="avisoVez">@aviso</div>
         }
         @if (erroCancelamento is not null)
         {
@@ -317,7 +317,7 @@ else
         ocupado = false;
         if (r.Valor is { } ok)
         {
-            aviso = ok.ParaTerceiro is null ? "Pedido confirmado! Bom apetite 😋" : $"Pedido para {ok.ParaTerceiro} confirmado! 🎉";
+            MostrarAviso(ok.ParaTerceiro is null ? "Pedido confirmado! Bom apetite 😋" : $"Pedido para {ok.ParaTerceiro} confirmado! 🎉");
             Fechar();
             await CarregarAsync();
             await JS.InvokeVoidAsync("window.scrollTo", 0, 0);
@@ -338,14 +338,28 @@ else
         cancelando = null;
         if (r.Ok)
         {
-            aviso = pedido.ParaTerceiro is null
+            MostrarAviso(pedido.ParaTerceiro is null
                 ? "Pedido cancelado. Você pode escolher outro prato até o horário limite."
-                : $"Pedido para {pedido.ParaTerceiro} cancelado.";
+                : $"Pedido para {pedido.ParaTerceiro} cancelado.");
             await CarregarAsync();
         }
         else
         {
             erroCancelamento = r.Erro;
         }
+    }
+
+    // Aviso verde: aparece por alguns segundos e some sozinho (a animação do CSS esmaece no fim).
+    private int avisoVez;
+    private void MostrarAviso(string texto)
+    {
+        aviso = texto;
+        var vez = ++avisoVez;
+        _ = Task.Delay(4500).ContinueWith(_ => InvokeAsync(() =>
+        {
+            if (vez != avisoVez) return; // já veio outro aviso depois deste
+            aviso = null;
+            StateHasChanged();
+        }));
     }
 }

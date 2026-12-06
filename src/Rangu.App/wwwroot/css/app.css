@@ -377,3 +377,12 @@ h1 { font-weight: 800; letter-spacing: -.02em; }
 .acao-loja svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .acao-loja small { display: block; font-weight: 600; font-size: .75rem; opacity: .85; }
 .acao-loja.principal { background: var(--rangu-primaria); color: #fff; box-shadow: 0 4px 12px rgba(194, 65, 12, .28); }
+
+/* Aviso verde do cardápio: entra, fica uns segundos e esmaece antes de sumir */
+@keyframes rangu-aviso {
+    0% { opacity: 0; transform: translateY(-6px); }
+    7%, 85% { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: translateY(-6px); }
+}
+.aviso-temporario { animation: rangu-aviso 4.5s ease both; }
+@media (prefers-reduced-motion: reduce) { .aviso-temporario { animation: none; } }
